@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller / build output
+build/
+dist/
+*.spec
+release/
+
+# Test / IDE / OS
+.pytest_cache/
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini
