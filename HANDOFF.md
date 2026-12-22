@@ -11,7 +11,7 @@
   2. **Toggle Switch Standard ⇄ Pro** trên header: 7 trang dựng lại tức thì theo chế độ, ghi nhớ lựa chọn. **Standard = toàn bộ thông số đầy đủ như bản v1.0.0** (không thiếu mục nào của bản cũ); **Pro = như Standard + các chỉ số chuyên sâu mới của v1.1.0**: Boost Clock, tập lệnh CPU, ảo hóa firmware, serial RAM, kênh bộ nhớ, XMP/EXPO, CAS Latency, serial ổ cứng, ngày BIOS `YYYY-MM-DD`, khối **Khuyến nghị nâng cấp** theo chipset, **S.M.A.R.T** ổ cứng, tần số quét GPU.
   3. **Xuất báo cáo đồng bộ 100% với chế độ đang xem:** ảnh PNG full-height từng tab vào `Documents\GetInfo\Reports\Images_YYYYMMDD_HHMMSS\`, Visual PDF (bìa + ảnh ghép, số trang), Text & Table PDF (bảng 2 cột navy `#1B2A4A`, hàng xen kẽ `#F2F4F8`, font tiếng Việt), TXT, JSON, Copy Markdown.
   4. **Đa luồng & UX:** `ScanWorker` + `ExportWorker` trong `QThread`, `QProgressBar` + thông báo từng bước, không “Not Responding”.
-- **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, 55/55 test đạt, đã build lại EXE (`release\GetInfo\`, ~174 MB) và chạy thử sống.
+- **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, **57/57 test đạt** (bản vá v1.1.1), đã build EXE (`release\GetInfo\`, ~170 MB) và chạy thử sống.
 - **Không còn task dang dở bắt buộc.**
 
 ```text
