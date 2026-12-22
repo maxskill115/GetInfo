@@ -17,6 +17,7 @@ from getinfo.collector import (
     _format_duration_vn,
     _gpu_type_label,
     _infer_ram_type,
+    infer_part_number_speed_mhz,
     _normalize_cpu,
     _normalize_gpus,
     _normalize_mainboard,
@@ -464,11 +465,32 @@ class TestNormalizers(unittest.TestCase):
         self.assertEqual(first["memory_type"], "DDR4")
         self.assertEqual(first["form_factor_label"], "DIMM (desktop)")
         self.assertEqual(first["voltage_v"], 1.2)
+        self.assertEqual(first["configured_speed_mhz"], 2666)
+        self.assertEqual(first["speed_mhz"], 2666)
+        self.assertEqual(first["design_speed_mhz"], 3000)  # Bus theo Part Number "DDR4 3000"
+        self.assertEqual(first["design_speed_source"], "part_number")
+        self.assertIn("3000", first["design_speed_note"])
         self.assertEqual(second["manufacturer"], "Samsung")
         self.assertEqual(second["part_number"], "M378A1K43CB2-CTD")
         self.assertEqual(second["configured_speed_mhz"], 2666)
         self.assertEqual(second["speed_mhz"], 3000)
+        self.assertEqual(second["design_speed_mhz"], 3000)  # Không có số bus trong PN -> dùng WMI Speed
+        self.assertEqual(second["design_speed_source"], "wmi")
+        self.assertIsNone(second["design_speed_note"])
         self.assertEqual(second["bank"], "BANK 1")
+
+    def test_infer_part_number_speed_mhz(self) -> None:
+        self.assertEqual(infer_part_number_speed_mhz("DDR4 3000"), 3000)
+        self.assertEqual(infer_part_number_speed_mhz("DDR4-3200"), 3200)
+        self.assertEqual(infer_part_number_speed_mhz("DDR5 5600"), 5600)
+        self.assertEqual(infer_part_number_speed_mhz("PC4-24000"), 3000)
+        self.assertEqual(infer_part_number_speed_mhz("PC3-12800"), 1600)
+        self.assertEqual(infer_part_number_speed_mhz("F4-3600C18D-16GTZN"), 3600)
+        self.assertEqual(infer_part_number_speed_mhz("CMK16GX4M2D3600C18"), 3600)
+        self.assertEqual(infer_part_number_speed_mhz("DDR4 2667"), 2666)
+        self.assertIsNone(infer_part_number_speed_mhz("M378A1K43CB2-CTD"))
+        self.assertIsNone(infer_part_number_speed_mhz(None))
+        self.assertIsNone(infer_part_number_speed_mhz(""))
 
     def test_memory_with_empty_slot(self) -> None:
         raw = make_raw()

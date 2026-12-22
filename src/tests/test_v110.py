@@ -56,8 +56,8 @@ def _make_data(raw: dict | None = None) -> dict:
 class TestVersionAndMutex(unittest.TestCase):
     def test_version_constants(self) -> None:
         self.assertEqual(APP_NAME, "GetInfo")
-        self.assertEqual(VERSION, "1.1.2")
-        self.assertEqual(WINDOW_TITLE, "GetInfo v1.1.2 - Windows Hardware Diagnostic")
+        self.assertEqual(VERSION, "1.1.3")
+        self.assertEqual(WINDOW_TITLE, "GetInfo v1.1.3 - Windows Hardware Diagnostic")
         self.assertIn("GetInfo_SingleInstance_Mutex", MUTEX_NAME)
 
     def test_single_instance_guard(self) -> None:
@@ -266,7 +266,7 @@ class TestReportingModes(unittest.TestCase):
 
         module = self._section(MODE_STANDARD, "RAM — Khe DIMM_A1")
         module_labels = [r[0] for r in module["rows"]]
-        for expected in ("Hãng sản xuất", "Part Number", "Dung lượng", "Tốc độ đang chạy", "Tốc độ danh định"):
+        for expected in ("Hãng sản xuất", "Part Number", "Dung lượng", "Tốc độ đang chạy", "Tốc độ danh định", "Bus thiết kế (Part Number)"):
             self.assertIn(expected, module_labels)
         self.assertNotIn("Serial Number", module_labels)
 

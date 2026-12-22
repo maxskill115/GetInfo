@@ -1,6 +1,6 @@
 # HANDOFF — GetInfo / Windows Hardware Diagnostic
 
-> Tài liệu bàn giao phiên làm việc. Cập nhật: 22/12/2026 — **v1.1.2**.
+> Tài liệu bàn giao phiên làm việc. Cập nhật: 22/12/2026 — **v1.1.3**.
 > Đọc file này trước khi tiếp tục phát triển dự án.
 
 ## 1. Tóm tắt phiên làm việc
@@ -11,7 +11,7 @@
   2. **Toggle Switch Standard ⇄ Pro** trên header: 7 trang dựng lại tức thì theo chế độ, ghi nhớ lựa chọn. **Standard = toàn bộ thông số đầy đủ như bản v1.0.0** (không thiếu mục nào của bản cũ); **Pro = như Standard + các chỉ số chuyên sâu mới của v1.1.0**: Boost Clock, tập lệnh CPU, ảo hóa firmware, serial RAM, kênh bộ nhớ, XMP/EXPO, CAS Latency, serial ổ cứng, ngày BIOS `YYYY-MM-DD`, khối **Khuyến nghị nâng cấp** theo chipset, **S.M.A.R.T** ổ cứng, tần số quét GPU.
   3. **Xuất báo cáo đồng bộ 100% với chế độ đang xem:** ảnh PNG full-height từng tab vào `Documents\GetInfo\Reports\Images_YYYYMMDD_HHMMSS\`, Visual PDF (bìa + ảnh ghép, số trang), Text & Table PDF (bảng 2 cột navy `#1B2A4A`, hàng xen kẽ `#F2F4F8`, font tiếng Việt), TXT, JSON, Copy Markdown.
   4. **Đa luồng & UX:** `ScanWorker` + `ExportWorker` trong `QThread`, `QProgressBar` + thông báo từng bước, không “Not Responding”.
-- **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, **58/58 test đạt** (v1.1.2), đã build EXE (`release\GetInfo\`, ~170 MB) và chạy thử sống.
+- **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, **59/59 test đạt** (v1.1.3), đã build EXE (`release\GetInfo\`, ~170 MB) và chạy thử sống.
 - **Không còn task dang dở bắt buộc.**
 
 ```text
@@ -37,13 +37,14 @@ G:\GetInfo
 | Xuất Visual PDF / Text & Table PDF | ✅ Xong | `src\getinfo\reporting.py` (`build_visual_pdf`, `build_text_pdf`) |
 | Copy Markdown / TXT / JSON đồng bộ chế độ | ✅ Xong | `reporting.format_markdown`, `formatter.format_report(data, mode)`, `format_json` |
 | Worker thread + QProgressBar + thông báo bước | ✅ Xong | `ScanWorker`, `ExportWorker` (`QThread`), `_set_progress` / `_show_progress` |
-| Kiểm thử logic | ✅ Xong | `test_getinfo.py` (33) + `test_v110.py` (25) = **58/58 đạt** (có test hồi quy chụp ảnh offscreen + thẻ trạng thái) |
+| Kiểm thử logic | ✅ Xong | `test_getinfo.py` (34) + `test_v110.py` (25) = **59/59 đạt** (có test hồi quy chụp ảnh offscreen + thẻ trạng thái + suy luận bus RAM từ Part Number) |
 | Đóng gói EXE | ✅ Xong | `src\build_exe.bat` → `release\GetInfo\GetInfo.exe` (~170 MB), đã chạy thử |
 | Bản vá v1.1.1 | ✅ Xong | Sửa lỗi ảnh PNG/Visual PDF trống; thêm nút "Mở thư mục" sau xuất + mục menu "Mở thư mục báo cáo (Reports)" |
 | Giao diện v1.1.2 | ✅ Xong | Thiết kế lại thẻ trạng thái sidebar (`StatusCard`: chấm trạng thái có quầng sáng, dòng khoá/giá trị, cắt gọn đường dẫn + tooltip, nút "Mở thư mục" trong thẻ, dòng tiến độ) |
-| README / HANDOFF v1.1.2 | ✅ Xong | Đã cập nhật |
-| Git | ✅ Xong | Tag `v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.1.2`; GitHub Releases kèm zip bản build |
-| Lưu trữ bản build | ✅ Xong | `release\GetInfo_v1.0.0\`, `release\GetInfo_v1.1.0\`, `release\GetInfo_v1.1.1\`, `release\GetInfo_v1.1.2\`, `release\GetInfo\` (mới nhất) + file zip phát hành |
+| Bus RAM v1.1.3 | ✅ Xong | Thêm "Bus thiết kế (Part Number)" từng cây RAM + ghi chú khi lệch WMI; XMP dùng bus từ PN; đồng bộ mọi định dạng xuất |
+| README / HANDOFF v1.1.3 | ✅ Xong | Đã cập nhật |
+| Git | ✅ Xong | Tag `v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.1.2`, `v1.1.3`; GitHub Releases kèm zip bản build |
+| Lưu trữ bản build | ✅ Xong | `release\GetInfo_v1.0.0\`, `release\GetInfo_v1.1.0\`, `release\GetInfo_v1.1.1\`, `release\GetInfo_v1.1.2\`, `release\GetInfo_v1.1.3\`, `release\GetInfo\` (mới nhất) + file zip phát hành |
 
 ## 3. Cấu trúc thư mục
 
@@ -61,7 +62,7 @@ G:\GetInfo
 │  │  ├─ getinfo.ico           # 16→256 px
 │  │  └─ screenshots\          # overview/cpu/mainboard/ram/gpu/storage/os.png (từ v1.0.0)
 │  ├─ getinfo\
-│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.2", WINDOW_TITLE, MUTEX_NAME
+│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.3", WINDOW_TITLE, MUTEX_NAME
 │  │  ├─ single_instance.py    # SingleInstanceGuard (CreateMutexW, fallback Local\), bring_existing_to_front()
 │  │  ├─ collector.ps1         # Script PowerShell: CIM/WMI + registry + SMART, xuất JSON
 │  │  ├─ collector.py          # Gọi PowerShell (ẩn cửa sổ, timeout 60 s), chuẩn hoá, fallback, nvidia-smi
@@ -75,10 +76,10 @@ G:\GetInfo
 │  │  ├─ pages.py              # 7 trang: overview, cpu, mainboard, ram, gpu, storage, os (mỗi trang _build(data, mode))
 │  │  └─ main_window.py        # Sidebar, header (ModeToggle + Refresh + Copy + Export menu), progress row, shortcuts, QThread, export
 │  └─ tests\
-│     ├─ test_getinfo.py       # 33 unittest v1.0.0
+│     ├─ test_getinfo.py       # 34 unittest v1.0.0 (+ suy luận bus RAM từ Part Number)
 │     └─ test_v110.py          # 25 unittest v1.1.x (gồm test hồi quy chụp ảnh offscreen + TestStatusCard)
 └─ release\
-   ├─ GetInfo\                 # Bản mới nhất (v1.1.2)
+   ├─ GetInfo\                 # Bản mới nhất (v1.1.3)
    │  ├─ GetInfo.exe           # PE x64, --windowed
    │  └─ _internal\            # Python 3.12 runtime, PySide6 (Qt 6.9), psutil, reportlab, pillow,
    │                           # ucrtbase.dll, VCRUNTIME140*.dll, getinfo\collector.ps1
@@ -86,6 +87,7 @@ G:\GetInfo
    ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0 (lỗi ảnh trống)
    ├─ GetInfo_v1.1.1\GetInfo\  # Lưu trữ bản v1.1.1 (bản vá)
    ├─ GetInfo_v1.1.2\GetInfo\  # Lưu trữ bản v1.1.2 (giao diện thẻ trạng thái)
+   ├─ GetInfo_v1.1.3\GetInfo\  # Lưu trữ bản v1.1.3 (bus thiết kế cây RAM)
    └─ GetInfo_v1.*-win64.zip   # Gói phát hành GitHub Releases
 ```
 
@@ -217,6 +219,8 @@ main.py
 15. **v1.1.1 — kiểm thử & phát hành:** thêm `TestExportGui` (2 test: `test_capture_all_pages_renders_content` kiểm tra >1 màu trên cả 7 ảnh, `test_open_in_file_manager_missing_path`) → 57/57 OK; chạy e2e offscreen qua MainWindow thật (auto-scan → PNG 7 ảnh có 245–1327 màu, Visual PDF 381 KB, Text PDF 94 KB, toast button + callback đúng path); bump VERSION `1.1.1`; build EXE; tag + GitHub Release `v1.1.1`.
 16. **v1.1.2 — thiết kế lại thẻ trạng thái sidebar (theo ảnh chụp người dùng):** thêm `StatusDot` (vẽ chấm + quầng sáng alpha 52) và `StatusCard` trong `widgets.py`: header chấm + tiêu đề, divider 1px, lưới dòng khoá/giá trị (giá trị dùng `ElidedLabel`, hỗ trợ `elide_mode="middle"` cho tên tệp để giữ đuôi `.pdf`, tooltip đầy đủ), ghi chú, nút "Mở thư mục". `main_window.py`: bỏ `status_dot/status_title/status_line1/status_line2` + `STATUS_COLORS` (chuyển thành `STATUS_KIND_COLORS` trong `widgets.py`), `_set_status(kind, title, rows, detail, *, tooltip, action_text, action_callback)`; trạng thái: sẵn sàng → "Lần quét"/"Thời gian", xuất PDF → "Chế độ"/"Tệp" + nút mở thư mục, xuất PNG → "Chế độ"/"Số ảnh"/"Thư mục" + nút, đang quét/xuất → "Tiến độ" + thông báo bước, lỗi → tiêu đề đỏ + ghi chú. QSS: gradient nền `#13233B→#0E1A2C`, viền `#22385A`, `statusDivider`, `statusKey`, `statusValue`, `statusAction`. Lưu ý: khi thay dòng phải `hide()` + `setParent(None)` rồi mới `deleteLater()` (nếu không sẽ vẽ chồng dòng cũ).
 17. **v1.1.2 — kiểm thử & phát hành:** thêm `TestStatusCard` (đổi trạng thái không sót dòng cũ, cập nhật tiến độ, màu chấm lỗi) → 58/58 OK; kiểm tra ảnh render thật (windows platform, font Segoe UI) cho 6 trạng thái + e2e qua `MainWindow._on_export_finished`/`_on_export_failed`; bump VERSION `1.1.2`; build EXE; tag + GitHub Release `v1.1.2`.
+18. **v1.1.3 — bus thiết kế cây RAM từ Part Number (theo yêu cầu người dùng):** người dùng thấy thẻ `DIMM_B1 / A-DATA / Part Number "DDR4 3000"` nhưng "Tốc độ danh định" báo 2666 MHz và hỏi định danh theo cái gì. Đối chiếu WMI: `Win32_PhysicalMemory.Speed = 2666`, `ConfiguredClockSpeed = 2666` cho cả 2 khe (Samsung M378A1K43CB2-CTD + A-DATA DDR4 3000) → app đúng với WMI/SMBIOS, không đọc từ Part Number. Yêu cầu: giữ nguyên 2 dòng WMI, thêm 1 dòng bus thật của cây RAM (2666 nếu đúng, 3000 nếu lệch). Thêm `infer_part_number_speed_mhz()` + `_DDR_BUS_SPEEDS_MHZ` + `_nearest_ddr_bus()` trong `collector.py` (nhận `DDR4 3000`, `PC4-24000`, `F4-3600C18`, `CMK...3600...`; lọc theo bảng bus DDR phổ biến tránh nhầm mã); mỗi module có `design_speed_mhz` (= PN hoặc lùi WMI Speed), `design_speed_source`, `design_speed_note` (ghi chú khi lệch). `_detect_xmp_status` dùng `design_speed_mhz` làm rated. UI `_module_card`: thêm dòng "Bus thiết kế (Part Number)" + ghi chú lệch; Pro channel card thêm "Bus thiết kế cao nhất (Part Number)"; đồng bộ `reporting.py` + `formatter.py`. Thêm `test_infer_part_number_speed_mhz` + mở rộng `test_memory` → **59/59 OK**; render thật xác nhận DIMM_A1 = 2666, DIMM_B1 = 3000 + ghi chú, XMP "danh định 3000 MHz nhưng đang chạy 2666 MHz". Bump VERSION `1.1.3`; build EXE; tag + GitHub Release `v1.1.3`.
+    - **Lưu ý giải thích:** WMI `Speed`/`ConfiguredClockSpeed` là trung thực với BIOS/SMBIOS; "DDR4 3000" là tên tiếp thị/XMP của thanh, BIOS không ghi vào SMBIOS `Speed` khi XMP chưa bật (A320M-K + Ryzen 3 3100 + thanh Samsung 2666 kia → chạy chung 2666). Muốn đọc SPD/XMP gốc (3000, CL…) phải dùng công cụ đọc SPD trực tiếp (HWiNFO, Thaiphoon Burner, ZenTimings).
 
 ## 7. Kết quả kiểm thử (bằng chứng)
 
@@ -225,7 +229,8 @@ Máy kiểm thử thật: `DESKTOP-HC6R7OO` — AMD Ryzen 3 3100 (4C/8T, AM4), A
 | Kiểm thử | Kết quả |
 | --- | --- |
 | Quét thật (`collect_hardware_info`) | `source: powershell`, `warnings: []`; đủ trường Pro (boost, tập lệnh, kênh, XMP, SMART, upgrade) |
-| Unit test (`unittest discover -s tests`) | **58/58 OK** (33 + 25), ~2.2 s |
+| Unit test (`unittest discover -s tests`) | **59/59 OK** (34 + 25), ~2.3 s |
+| Bus RAM v1.1.3 (máy thật `DESKTOP-HC6R7OO`) | DIMM_A1 Samsung `M378A1K43CB2-CTD`: chạy 2666 / WMI 2666 / thiết kế 2666 (wmi); DIMM_B1 A-DATA `DDR4 3000`: chạy 2666 / WMI 2666 / thiết kế **3000** (part_number) + ghi chú lệch; XMP: "danh định 3000 MHz nhưng đang chạy 2666 MHz — chưa bật trong BIOS" |
 | E2E thẻ trạng thái v1.1.2 (MainWindow thật, windows platform) | Sẵn sàng: Lần quét 20:47:20 / 3.14 giây; xuất PDF: Chế độ + Tệp (elide giữa, tooltip đủ đường dẫn) + nút "Mở thư mục"; xuất PNG: Chế độ + 7 ảnh + Thư mục + nút; lỗi: đỏ, ẩn nút, ghi chú xuống dòng gọn; không còn vẽ chồng dòng cũ |
 | E2E xuất báo cáo v1.1.1 (offscreen, MainWindow thật) | 7 PNG có 245–1327 màu (không còn trống); Visual PDF 381 KB; Text PDF 94 KB; toast có nút "Mở thư mục" → callback nhận đúng thư mục/tệp; menu "Mở thư mục báo cáo" OK |
 | GUI offscreen (v1.1.0) | Toggle đổi mode tức thì; xuất 7 PNG + Text PDF + Visual PDF thành công; Pro/Standard PNG khác chiều cao đúng như thiết kế |

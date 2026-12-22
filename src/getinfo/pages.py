@@ -772,6 +772,10 @@ class RamPage(BasePage):
                     "value": fmt_speed(mem.get("rated_speed_mhz")),
                 },
                 {
+                    "label": "Bus thiết kế cao nhất (Part Number)",
+                    "value": fmt_speed(xmp.get("rated_mhz")),
+                },
+                {
                     "label": "Bus thực tế đang chạy (ConfiguredClockSpeed)",
                     "value": fmt_speed(mem.get("configured_speed_mhz")),
                 },
@@ -852,6 +856,7 @@ class RamPage(BasePage):
         card.vbox.addWidget(Divider())
 
         running, rated = _module_speed_text(mod)
+        design = fmt_speed(mod.get("design_speed_mhz"))
         book = (mod.get("voltage_v") or 0)
         width = mod.get("data_width")
         fields = [
@@ -864,11 +869,15 @@ class RamPage(BasePage):
             {"label": "Dung lượng", "value": fmt_mem(mod.get("capacity_bytes"))},
             {"label": "Tốc độ đang chạy", "value": running},
             {"label": "Tốc độ danh định", "value": rated},
+            {"label": "Bus thiết kế (Part Number)", "value": design},
             {"label": "Định dạng", "value": mod.get("form_factor_label")},
             {"label": "Điện áp", "value": f"{book:.2f} V" if book else None},
             {"label": "Độ rộng bus", "value": f"{width}-bit" if width else None},
         ])
         card.vbox.addWidget(build_fields_grid(fields, columns=2))
+        # Giải thích khi bus theo Part Number lệch với số WMI/BIOS báo.
+        if mod.get("design_speed_note"):
+            card.vbox.addWidget(make_label(mod["design_speed_note"], "cardSubtitle", wrap=True))
         # Bank label ít quan trọng: hiển thị nhỏ ở chân thẻ nếu có.
         if mod.get("bank"):
             card.vbox.addWidget(make_label(f"Bank: {mod.get('bank')}", "cardSubtitle"))

@@ -409,6 +409,57 @@ def _infer_ram_type(smbios_code: int, legacy_code: int, part_number: str | None,
     return None
 
 
+# Các mức bus DDR/DDR5 phổ biến (MHz) để lọc số suy luận từ Part Number,
+# tránh nhầm mã số sản phẩm / năm / dung lượng với tốc độ bus.
+_DDR_BUS_SPEEDS_MHZ = frozenset({
+    1066, 1333, 1600, 1866, 2133, 2400, 2666, 2667, 2800, 2933, 3000,
+    3200, 3333, 3466, 3600, 3733, 3866, 4000, 4133, 4266, 4400, 4600,
+    4800, 5000, 5200, 5400, 5600, 6000, 6200, 6400, 6600, 6800, 7000,
+    7200, 7600, 8000,
+})
+
+
+def _nearest_ddr_bus(value: int) -> int | None:
+    """Làm tròn về mức bus DDR hợp lệ gần nhất (vd 2667 -> 2666)."""
+    if value <= 0:
+        return None
+    if value in _DDR_BUS_SPEEDS_MHZ:
+        return 2666 if value == 2667 else value
+    nearest = min(_DDR_BUS_SPEEDS_MHZ, key=lambda s: abs(s - value))
+    if abs(nearest - value) <= 20:
+        return 2666 if nearest == 2667 else nearest
+    return None
+
+
+def infer_part_number_speed_mhz(part_number: str | None) -> int | None:
+    """Suy luận bus thiết kế của thanh RAM từ Part Number (vd 'DDR4 3000' -> 3000).
+
+    Chỉ nhận các mức bus DDR phổ biến để tránh đọc nhầm mã số trong Part Number.
+    Trả về None nếu Part Number không ghi rõ tốc độ (vd 'M378A1K43CB2-CTD').
+    """
+    text = (part_number or "").upper().strip()
+    if not text:
+        return None
+    # 1) Dạng "DDR4 3000" / "DDR4-3200" / "DDR5 5600"
+    match = re.search(r"DDR\s*\d?\s*[-_\s]*(\d{4})", text)
+    if match:
+        found = _nearest_ddr_bus(int(match.group(1)))
+        if found:
+            return found
+    # 2) Dạng "PC4-24000" / "PC3-12800" / "PC5-44800" (băng thông MB/s = bus * 8)
+    match = re.search(r"PC[345]\s*[-_]?\s*(\d{5})", text)
+    if match:
+        found = _nearest_ddr_bus(round(int(match.group(1)) / 8))
+        if found:
+            return found
+    # 3) Token 4 chữ số đứng riêng trùng mức bus phổ biến (vd "F4-3000C15", "CMK16GX4M2D3600C18")
+    for token in re.findall(r"(?<!\d)(\d{4})(?!\d)", text):
+        found = _nearest_ddr_bus(int(token))
+        if found:
+            return found
+    return None
+
+
 def _detect_memory_channel(modules: list[dict[str, Any]]) -> tuple[str | None, str | None]:
     """Suy luận cấu hình kênh bộ nhớ (Single/Dual/Triple/Quad-Channel) từ tên khe."""
     if not modules:
@@ -451,7 +502,9 @@ def _detect_xmp_status(modules: list[dict[str, Any]], ram_type: str | None) -> d
     }
     if not modules:
         return result
-    rated = [m.get("speed_mhz") for m in modules if m.get("speed_mhz")]
+    # Ưu tiên bus thiết kế suy từ Part Number (vd "DDR4 3000"), lùi về WMI Speed.
+    rated = [m.get("design_speed_mhz") or m.get("speed_mhz") for m in modules
+             if (m.get("design_speed_mhz") or m.get("speed_mhz"))]
     configured = [m.get("configured_speed_mhz") for m in modules if m.get("configured_speed_mhz")]
     if not rated or not configured:
         return result
@@ -506,6 +559,16 @@ def _normalize_memory(raw: dict[str, Any]) -> dict[str, Any]:
         if part_number:
             part_number = part_number.upper()
         mem_type = _infer_ram_type(smbios_type, legacy_type, part_number, voltage_mv)
+        # Bus thiết kế của riêng cây RAM: ưu tiên số ghi trong Part Number
+        # (vd "DDR4 3000" -> 3000), nếu không có thì lùi về WMI Speed.
+        part_speed = infer_part_number_speed_mhz(part_number)
+        design_speed = part_speed or speed or None
+        speed_note = None
+        if part_speed and speed and part_speed != speed:
+            speed_note = (
+                f"Part Number gợi ý bus {part_speed} MHz, nhưng WMI/BIOS báo {speed} MHz "
+                "— chưa bật XMP/EXPO hoặc bị giới hạn bởi bo mạch / thanh RAM còn lại"
+            )
         form_code = _to_int(item.get("form_factor"))
         form_factor = FORM_FACTORS.get(form_code)
         if form_factor == "DIMM":
@@ -524,6 +587,9 @@ def _normalize_memory(raw: dict[str, Any]) -> dict[str, Any]:
             "serial_number": _clean(item.get("serial_number")),
             "speed_mhz": speed or None,
             "configured_speed_mhz": configured or None,
+            "design_speed_mhz": design_speed,
+            "design_speed_source": "part_number" if part_speed else "wmi",
+            "design_speed_note": speed_note,
             "memory_type": mem_type,
             "memory_type_code": smbios_type or legacy_type or None,
             "form_factor": form_factor,

@@ -1,4 +1,4 @@
-"""Cửa sổ chính của ứng dụng GetInfo v1.1.2."""
+"""Cửa sổ chính của ứng dụng GetInfo v1.1.3."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# GetInfo v1.1.2 — Windows Hardware Diagnostic
+# GetInfo v1.1.3 — Windows Hardware Diagnostic
 
 Ứng dụng desktop Windows viết bằng Python + PySide6 giúp **quét và hiển thị thông tin phần cứng chi tiết** của máy tính: CPU, bo mạch chủ & BIOS, RAM theo từng khe cắm, card đồ họa (rời + onboard), ổ cứng & dung lượng từng phân vùng, hệ điều hành. Giao diện tối hiện đại, quét ở luồng nền nên không bao giờ treo, có **2 chế độ hiển thị (Standard / Pro)** chuyển tức thì bằng Toggle Switch, **Copy Markdown** và **xuất báo cáo đồng bộ 100% với chế độ đang xem**: ảnh PNG full-height từng tab, PDF trực quan, PDF văn bản/bảng biểu, TXT, JSON.
 
@@ -6,6 +6,13 @@
 
 > **Chạy nhanh (không cần cài Python):** nhấp đúp `release\GetInfo\GetInfo.exe`.
 > Toàn bộ mã nguồn nằm trong `src\`; bản build nằm riêng trong `release\`.
+
+## Có gì mới trong v1.1.3 (bus RAM)
+
+- **Thêm dòng “Bus thiết kế (Part Number)” cho từng cây RAM**: đọc trực tiếp số bus ghi trong Part Number (vd `DDR4 3000` → `3000 MHz`, `PC4-24000` → `3000 MHz`, `F4-3600C18` → `3600 MHz`), lọc theo bảng mức bus DDR phổ biến để tránh nhầm mã số sản phẩm. Nếu Part Number không ghi bus (vd `M378A1K43CB2-CTD`) thì dòng này lùi về WMI `Speed` (vd `2666 MHz`) — nên cây đúng 2666 vẫn hiện 2666, cây đang lệch hiện đúng bus thật của nó.
+- **Giải thích khi bus lệch**: nếu bus theo Part Number khác số WMI/BIOS báo, thẻ RAM hiện thêm một dòng ghi chú: *“Part Number gợi ý bus 3000 MHz, nhưng WMI/BIOS báo 2666 MHz — chưa bật XMP/EXPO hoặc bị giới hạn bởi bo mạch / thanh RAM còn lại”*. Hai dòng cũ **Tốc độ đang chạy** và **Tốc độ danh định** vẫn giữ nguyên số WMI trung thực.
+- **Trạng thái XMP/EXPO & ô “Bus thiết kế cao nhất (Part Number)” (chế độ Pro)** giờ dùng bus suy từ Part Number, nên báo đúng *“Có hồ sơ XMP/EXPO (danh định 3000 MHz) nhưng đang chạy 2666 MHz — chưa bật trong BIOS”*.
+- Dòng mới được đồng bộ sang **Markdown, TXT, Text PDF, Visual PDF** theo đúng chế độ đang xem.
 
 ## Có gì mới trong v1.1.2 (giao diện)
 
@@ -181,7 +188,7 @@ G:\GetInfo
 │  │  ├─ getinfo.ico           # Icon ứng dụng (16→256 px)
 │  │  └─ screenshots\          # Ảnh chụp giao diện (7 trang)
 │  ├─ getinfo\
-│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.2", WINDOW_TITLE, MUTEX_NAME
+│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.3", WINDOW_TITLE, MUTEX_NAME
 │  │  ├─ single_instance.py    # Mutex CreateMutexW + đưa cửa sổ cũ lên trước
 │  │  ├─ collector.ps1         # Script PowerShell thu thập dữ liệu thô (CIM/WMI + registry + SMART)
 │  │  ├─ collector.py          # Gọi PowerShell, chuẩn hoá, dự phòng, nvidia-smi
@@ -198,15 +205,16 @@ G:\GetInfo
 │     ├─ test_getinfo.py       # 33 bài kiểm thử logic v1.0.0 (không cần giao diện)
 │     └─ test_v110.py          # 25 bài kiểm thử v1.1.x (mutex, chế độ, báo cáo, PDF, chụp ảnh, thẻ trạng thái)
 └─ release\                    # ===== BẢN BUILD (không đưa lên git) =====
-   ├─ GetInfo\                 # Bản mới nhất (hiện là v1.1.2) — chạy ngay GetInfo.exe
+   ├─ GetInfo\                 # Bản mới nhất (hiện là v1.1.3) — chạy ngay GetInfo.exe
    ├─ GetInfo_v1.0.0\GetInfo\  # Lưu trữ bản v1.0.0 (build lại từ commit v1.0.0)
    ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0 (có lỗi xuất ảnh trống)
    ├─ GetInfo_v1.1.1\GetInfo\  # Lưu trữ bản v1.1.1 (bản vá)
    ├─ GetInfo_v1.1.2\GetInfo\  # Lưu trữ bản v1.1.2 (giao diện thẻ trạng thái)
-   └─ GetInfo_v1.0.0-win64.zip, GetInfo_v1.1.0-win64.zip, GetInfo_v1.1.1-win64.zip, GetInfo_v1.1.2-win64.zip  # Gói phát hành GitHub Releases
+   ├─ GetInfo_v1.1.3\GetInfo\  # Lưu trữ bản v1.1.3 (bus thiết kế cây RAM)
+   └─ GetInfo_v1.0.0-win64.zip, GetInfo_v1.1.0-win64.zip, GetInfo_v1.1.1-win64.zip, GetInfo_v1.1.2-win64.zip, GetInfo_v1.1.3-win64.zip  # Gói phát hành GitHub Releases
 ```
 
-> Các bản phát hành được lưu trữ vĩnh viễn trên **GitHub Releases** (`v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.1.2`) kèm file zip bản build; trong repo cũng có tag tương ứng (`git tag -l`).
+> Các bản phát hành được lưu trữ vĩnh viễn trên **GitHub Releases** (`v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.1.2`, `v1.1.3`) kèm file zip bản build; trong repo cũng có tag tương ứng (`git tag -l`).
 
 > Không tách rời `GetInfo.exe` khỏi thư mục `_internal\` — chép nguyên thư mục `release\GetInfo\` khi mang sang máy khác.
 
@@ -219,9 +227,9 @@ cd G:\GetInfo\src
 python -X utf8 -m unittest discover -s tests -v
 ```
 
-Tổng cộng **58 bài kiểm thử**:
+Tổng cộng **59 bài kiểm thử**:
 
-- `tests\test_getinfo.py` (33 bài): định dạng số liệu, chuẩn hoá CPU (AMD/Intel, nhiều socket), RAM (DDR3/4/5, khe trống, thiếu dữ liệu), GPU (card rời/onboard/ảo/cơ bản, VRAM từ registry / `nvidia-smi` / WMI bị cắt 4 GB), lưu trữ (SSD/HDD/NVMe, thứ tự ưu tiên ổ C:, phân vùng mồ côi), hệ điều hành, mainboard/BIOS, chế độ dự phòng khi PowerShell lỗi, báo cáo TXT/JSON.
+- `tests\test_getinfo.py` (34 bài): định dạng số liệu, chuẩn hoá CPU (AMD/Intel, nhiều socket), RAM (DDR3/4/5, khe trống, thiếu dữ liệu), GPU (card rời/onboard/ảo/cơ bản, VRAM từ registry / `nvidia-smi` / WMI bị cắt 4 GB), lưu trữ (SSD/HDD/NVMe, thứ tự ưu tiên ổ C:, phân vùng mồ côi), hệ điều hành, mainboard/BIOS, chế độ dự phòng khi PowerShell lỗi, báo cáo TXT/JSON.
 - `tests\test_v110.py` (25 bài): hằng số phiên bản + tên mutex, suy luận tập lệnh & Boost Clock, dữ liệu Pro (kênh RAM, XMP, SMART, Khuyến nghị nâng cấp), luật chipset (A320/B450/B550/H610/B760/Z790…), **đồng bộ chế độ**: Standard có đầy đủ nội dung như v1.0.0 và không chứa chỉ số chuyên sâu mới, Pro có đủ cả hai, Markdown/TXT/Text PDF/Visual PDF đổi theo mode, dựng PDF nhiều trang từ ảnh dài, **hồi quy chụp ảnh full-height không bị trống** (offscreen GUI), **thẻ trạng thái sidebar** (đổi trạng thái không để sót dòng cũ, cập nhật tiến độ, màu chấm trạng thái).
 
 ## Đóng gói thành file EXE (tuỳ chọn)
@@ -267,6 +275,7 @@ Mỗi phiên bản được gắn tag và phát hành trên GitHub Releases đ�
 | **v1.1.0** | `v1.1.0` | `GetInfo_v1.1.0-win64.zip` | Thêm single-instance mutex, Toggle Standard/Pro, chỉ số Pro chuyên sâu, xuất PNG full-height / Visual PDF / Text PDF / Markdown, đa luồng + tiến trình. *(Lỗi đã biết: ảnh PNG/Visual PDF bị trống.)* |
 | **v1.1.1** | `v1.1.1` | `GetInfo_v1.1.1-win64.zip` | **Bản vá**: sửa lỗi ảnh xuất bị trống; thêm nút “Mở thư mục” sau khi xuất và mục “Mở thư mục báo cáo (Reports)” trong menu Xuất báo cáo. |
 | **v1.1.2** | `v1.1.2` | `GetInfo_v1.1.2-win64.zip` | **Giao diện**: thiết kế lại thẻ trạng thái sidebar (chấm trạng thái có quầng sáng, dòng khoá/giá trị, cắt gọn đường dẫn dài kèm tooltip, nút “Mở thư mục” trong thẻ, dòng tiến độ khi quét/xuất). |
+| **v1.1.3** | `v1.1.3` | `GetInfo_v1.1.3-win64.zip` | **Bus RAM**: thêm dòng “Bus thiết kế (Part Number)” cho từng cây RAM + ghi chú giải thích khi bus lệch với số WMI/BIOS; trạng thái XMP/EXPO dùng bus suy từ Part Number; đồng bộ sang mọi định dạng xuất. |
 
 Tải tại: `https://github.com/maxskill115/GetInfo/releases`. Bản build cũng được giữ cục bộ trong `release\GetInfo_v<phiên bản>\GetInfo\`.
 
@@ -280,7 +289,7 @@ Tải tại: `https://github.com/maxskill115/GetInfo/releases`. Bản build cũn
 6. **Khuyến nghị nâng cấp (Upgrade Recommendation):** là **bảng luật heuristic** theo mã chipset nhận diện từ tên sản phẩm bo mạch (`upgrade.py`: A320, B350, X370, B450, X470, A520, B550, X570, A620, B650, X670, X870, H310, B360, Z390, H410, B460, H510, B560, Z490, Z590, H610, B660, B760, Z690, Z790, X99, X299). Công suất nguồn khuyến nghị ước tính từ model GPU. Đây là gợi ý tham khảo, không thay thế danh sách CPU hỗ trợ chính thức của hãng bo mạch (QVL/CPU support list) — nên kiểm tra phiên bản BIOS trước khi nâng cấp.
 7. **Độ phân giải & tần số quét:** lấy từ `Win32_VideoController` của màn hình chính; khi chạy qua Remote Desktop, máy không nối màn hình hoặc driver chưa khởi tạo, giá trị có thể trống.
 8. **Khe RAM:** `Win32_PhysicalMemoryArray.MemoryDevices` cho biết tổng số khe. Nếu firmware không báo cáo hoặc báo 0, ứng dụng hiển thị số khe đã cắm và ghi “Chưa rõ tổng số khe hỗ trợ” thay vì đoán bừa.
-9. **Tốc độ RAM “đang chạy”** (`ConfiguredClockSpeed`) thấp hơn tốc độ danh định (`Speed`) khi CPU/bo mạch giới hạn — ví dụ thanh DDR4 3000 chạy 2666 MHz trên A320M-K. Cả hai đều được hiển thị.
+9. **Tốc độ RAM “đang chạy”** (`ConfiguredClockSpeed`) thấp hơn tốc độ danh định (`Speed`) khi CPU/bo mạch giới hạn — ví dụ thanh DDR4 3000 chạy 2666 MHz trên A320M-K. Cả hai đều được hiển thị. Từ v1.1.3 thêm dòng **“Bus thiết kế (Part Number)”**: suy luận bus thật từ mã in trên thanh RAM (`DDR4 3000` → 3000 MHz), lùi về WMI `Speed` nếu mã không ghi tốc độ; đây là **suy luận từ Part Number**, không phải đọc SPD trực tiếp, nên vẫn có thể sai với mã OEM không chuẩn.
 10. **Windows 11:** registry `ProductName` vẫn có thể ghi “Windows 10”; ứng dụng nhận diện theo `CurrentBuildNumber` ≥ 22000. Bản Windows Insider/Server có thể hiển thị tên hơi khác.
 11. **Serial phần cứng:** chỉ hiển thị ở chế độ Pro (RAM, ổ cứng) để đối chiếu bảo hành; chế độ Standard ẩn hoàn toàn. Không bao giờ đọc Windows Product Key.
 12. **Chế độ dự phòng:** khi PowerShell bị chặn (Group Policy, antivirus…) ứng dụng vẫn chạy nhưng chỉ có thông tin cơ bản; biểu ngữ cảnh báo màu hổ phách sẽ xuất hiện ở Tổng quan và báo cáo ghi rõ nguồn “Dự phòng”.

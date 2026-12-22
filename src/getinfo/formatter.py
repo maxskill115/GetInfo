@@ -377,6 +377,8 @@ def format_report(data: dict[str, Any], mode: str = "pro") -> str:
             speed_text = fmt_speed(mod.get("configured_speed_mhz"))
             if mod.get("speed_mhz") and mod.get("speed_mhz") != mod.get("configured_speed_mhz"):
                 speed_text += f" (danh định {fmt_speed(mod.get('speed_mhz'))})"
+            if mod.get("design_speed_mhz") and mod.get("design_speed_mhz") != mod.get("speed_mhz"):
+                speed_text += f" | Bus thiết kế (Part Number): {fmt_speed(mod.get('design_speed_mhz'))}"
             extra = [typ, form]
             if mod.get("voltage_v"):
                 extra.append(f"{mod.get('voltage_v'):.2f} V")

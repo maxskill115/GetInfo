@@ -280,6 +280,7 @@ def build_report_sections(data: dict[str, Any], mode: str = MODE_PRO) -> list[di
                 ("Dung lượng", fmt_mem(mod.get("capacity_bytes"))),
                 ("Tốc độ đang chạy", fmt_speed(mod.get("configured_speed_mhz"))),
                 ("Tốc độ danh định", fmt_speed(mod.get("speed_mhz"))),
+                ("Bus thiết kế (Part Number)", fmt_speed(mod.get("design_speed_mhz"))),
                 ("Loại RAM", nz(mod.get("memory_type"))),
                 ("Định dạng", nz(mod.get("form_factor_label") or mod.get("form_factor"))),
                 ("Điện áp", f"{mod.get('voltage_v'):.2f} V" if mod.get("voltage_v") else UNKNOWN),
