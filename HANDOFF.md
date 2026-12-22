@@ -1,6 +1,6 @@
 # HANDOFF — GetInfo / Windows Hardware Diagnostic
 
-> Tài liệu bàn giao phiên làm việc. Cập nhật: 22/12/2026 — **v1.1.0**.
+> Tài liệu bàn giao phiên làm việc. Cập nhật: 22/12/2026 — **v1.1.1**.
 > Đọc file này trước khi tiếp tục phát triển dự án.
 
 ## 1. Tóm tắt phiên làm việc
@@ -37,11 +37,12 @@ G:\GetInfo
 | Xuất Visual PDF / Text & Table PDF | ✅ Xong | `src\getinfo\reporting.py` (`build_visual_pdf`, `build_text_pdf`) |
 | Copy Markdown / TXT / JSON đồng bộ chế độ | ✅ Xong | `reporting.format_markdown`, `formatter.format_report(data, mode)`, `format_json` |
 | Worker thread + QProgressBar + thông báo bước | ✅ Xong | `ScanWorker`, `ExportWorker` (`QThread`), `_set_progress` / `_show_progress` |
-| Kiểm thử logic | ✅ Xong | `test_getinfo.py` (33) + `test_v110.py` (22) = **55/55 đạt** |
-| Đóng gói EXE | ✅ Xong | `src\build_exe.bat` → `release\GetInfo\GetInfo.exe` (~174 MB), đã chạy thử |
-| README / HANDOFF v1.1.0 | ✅ Xong | Đã cập nhật |
-| Git | ✅ Xong | Tag `v1.0.0`, `v1.1.0`; GitHub Releases kèm zip bản build |
-| Lưu trữ bản build | ✅ Xong | `release\GetInfo_v1.0.0\GetInfo\`, `release\GetInfo_v1.1.0\GetInfo\`, `release\GetInfo\` (mới nhất) + file zip phát hành |
+| Kiểm thử logic | ✅ Xong | `test_getinfo.py` (33) + `test_v110.py` (24) = **57/57 đạt** (có test hồi quy chụp ảnh offscreen) |
+| Đóng gói EXE | ✅ Xong | `src\build_exe.bat` → `release\GetInfo\GetInfo.exe` (~170 MB), đã chạy thử |
+| Bản vá v1.1.1 | ✅ Xong | Sửa lỗi ảnh PNG/Visual PDF trống; thêm nút "Mở thư mục" sau xuất + mục menu "Mở thư mục báo cáo (Reports)" |
+| README / HANDOFF v1.1.1 | ✅ Xong | Đã cập nhật |
+| Git | ✅ Xong | Tag `v1.0.0`, `v1.1.0`, `v1.1.1`; GitHub Releases kèm zip bản build |
+| Lưu trữ bản build | ✅ Xong | `release\GetInfo_v1.0.0\`, `release\GetInfo_v1.1.0\`, `release\GetInfo_v1.1.1\`, `release\GetInfo\` (mới nhất) + file zip phát hành |
 
 ## 3. Cấu trúc thư mục
 
@@ -59,7 +60,7 @@ G:\GetInfo
 │  │  ├─ getinfo.ico           # 16→256 px
 │  │  └─ screenshots\          # overview/cpu/mainboard/ram/gpu/storage/os.png (từ v1.0.0)
 │  ├─ getinfo\
-│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.0", WINDOW_TITLE, MUTEX_NAME
+│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.1", WINDOW_TITLE, MUTEX_NAME
 │  │  ├─ single_instance.py    # SingleInstanceGuard (CreateMutexW, fallback Local\), bring_existing_to_front()
 │  │  ├─ collector.ps1         # Script PowerShell: CIM/WMI + registry + SMART, xuất JSON
 │  │  ├─ collector.py          # Gọi PowerShell (ẩn cửa sổ, timeout 60 s), chuẩn hoá, fallback, nvidia-smi
@@ -74,16 +75,16 @@ G:\GetInfo
 │  │  └─ main_window.py        # Sidebar, header (ModeToggle + Refresh + Copy + Export menu), progress row, shortcuts, QThread, export
 │  └─ tests\
 │     ├─ test_getinfo.py       # 33 unittest v1.0.0
-│     └─ test_v110.py          # 22 unittest v1.1.0
+│     └─ test_v110.py          # 24 unittest v1.1.x (gồm test hồi quy chụp ảnh offscreen)
 └─ release\
-   ├─ GetInfo\                 # Bản mới nhất (v1.1.0)
+   ├─ GetInfo\                 # Bản mới nhất (v1.1.1)
    │  ├─ GetInfo.exe           # PE x64, --windowed
    │  └─ _internal\            # Python 3.12 runtime, PySide6 (Qt 6.9), psutil, reportlab, pillow,
    │                           # ucrtbase.dll, VCRUNTIME140*.dll, getinfo\collector.ps1
-   ├─ GetInfo_v1.0.0\GetInfo\  # Lưu trữ bản v1.0.0 (build lại từ commit b3f4244, ~111 MB)
-   ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0 (~174 MB)
-   ├─ GetInfo_v1.0.0-win64.zip # Gói phát hành GitHub Releases v1.0.0
-   └─ GetInfo_v1.1.0-win64.zip # Gói phát hành GitHub Releases v1.1.0
+   ├─ GetInfo_v1.0.0\GetInfo\  # Lưu trữ bản v1.0.0 (~117 MB)
+   ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0 (lỗi ảnh trống)
+   ├─ GetInfo_v1.1.1\GetInfo\  # Lưu trữ bản v1.1.1 (bản vá)
+   └─ GetInfo_v1.*-win64.zip   # Gói phát hành GitHub Releases
 ```
 
 > ⚠️ **Không tách** `GetInfo.exe` khỏi `_internal\`. Khi mang sang máy khác phải chép nguyên thư mục `release\GetInfo\`.
@@ -186,7 +187,7 @@ main.py
 8. **S.M.A.R.T:** `Get-StorageReliabilityCounter`; `wear_percent`/`health_percent`/`tbw_estimated_tb` **chỉ áp dụng cho SSD** (`media_type == "SSD"`), HDD để `None` để tránh số ảo 100% Health / 0 TBW. TBW ước tính = `dung lượng (TB) × 600 × wear%`.
 9. **Upgrade Recommendation:** bảng luật heuristic theo mã chipset trong tên bo mạch (`upgrade.py`, ưu tiên mã dài nhất: B650E/X670E/X870E trước B650/X670/X870); PSU ước tính theo model GPU (`_GPU_PSU_RULES`, mặc định 450 W).
 10. **Đồng bộ chế độ:** mọi đầu ra (UI, Markdown, TXT, Text PDF, Visual PDF cover) lấy từ `build_report_sections(data, mode)`; Standard chỉ đúng các trường tóm tắt, Pro đầy đủ. Không viết liệt kê trường riêng lẻ ở nơi khác.
-11. **Chụp PNG full-height:** `capture_page_png` đổi stack sang trang cần chụp, đo chiều cao thực của **content widget** (max của `content.height()`, `sizeHint()`, layout `sizeHint`, `totalHeightForWidth`, chặn trên 20000), `resize(width, height)` rồi `content.render(painter, QPoint(0,0), QRegion(0,0,w,h))` vào `QPixmap` scale 2.0, nền `#0B1220`; **không** dùng `widget.grab()` viewport. Khôi phục kích thước + trang hiện tại trong `finally`.
+11. **Chụp PNG full-height:** `capture_page_png` đo chiều cao thực của **content widget** (max của `content.height()`, `sizeHint()`, layout `sizeHint`, `totalHeightForWidth`, chặn trên 20000), `resize(width, height)` rồi `content.render(painter, QPoint(0,0), QRegion(0,0,w,h))` vào `QPixmap` scale 2.0, nền `#0B1220`; **không** dùng `widget.grab()` viewport. **Tuyệt đối không `setUpdatesEnabled(False)` trên cửa sổ trong lúc render** — Qt sẽ bỏ qua việc vẽ và ảnh trả về trống chỉ có nền (lỗi v1.1.0 → đã sửa ở v1.1.1; có test hồi quy `test_capture_all_pages_renders_content`). `capture_all_pages` chuyển `stack.setCurrentWidget(page)` + `processEvents()` (giữ updates bật) để mọi tab có cùng chiều rộng viewport; khôi phục trang hiện tại trong `finally`.
 12. **Visual PDF:** trang bìa (dải navy, tiêu đề, chế độ, thông tin máy/người dùng/ngày giờ, mục lục); ảnh dài được cắt thành từng trang bằng Pillow, vẽ trong `roundRect` viền nhạt, `drawImage(..., preserveAspectRatio=True)`, header mỗi trang + footer `Trang x / y`.
 13. **Text PDF:** `SimpleDocTemplate` A4, lề 16/15/18 mm; mỗi phần là `Table` 2 cột “Thông số” | “Giá trị”, header navy `#1B2A4A` chữ trắng, hàng xen kẽ trắng / `#F2F4F8`, grid `#C9D2E0` 0.4; font Arial → Roboto → DejaVu từ `C:\Windows\Fonts`; footer số trang.
 14. **Quyền riêng tư:** Standard ẩn serial; Pro hiển thị serial RAM + serial ổ cứng (theo yêu cầu v1.1.0). Không bao giờ đọc Product Key / mật khẩu.
@@ -209,6 +210,9 @@ main.py
 10. Cập nhật `README.md`, `HANDOFF.md`, thêm `.workbuddy-ai/` vào `.gitignore`, commit + push.
 11. **Sửa ngữ nghĩa 2 chế độ theo phản hồi người dùng:** Standard = đầy đủ thông số như v1.0.0 (bỏ các nhánh tóm tắt trong `pages.py`; `build_report_sections`/`format_report` trả về đủ mục cơ bản), Pro = Standard + chỉ số chuyên sâu mới. Cập nhật `test_v110.py` (test Standard đầy đủ nội dung v1.0.0 & không chứa chỉ số Pro), 55/55 OK.
 12. **Phát hành & lưu trữ:** build lại v1.1.0; build lại v1.0.0 từ commit `b3f4244` (git worktree) bằng PyInstaller; tạo tag `v1.0.0`/`v1.1.0`; tạo GitHub Releases kèm zip bản build; lưu bản versioned trong `release\GetInfo_v1.0.0\`, `release\GetInfo_v1.1.0\`.
+13. **v1.1.1 — sửa lỗi ảnh xuất trống:** người dùng báo ảnh PNG/Visual PDF chỉ có nền. Kiểm tra `Documents\GetInfo\Reports\Images_20261222_202052` → cả 7 ảnh `unique_colors = 1` (chỉ `#0B1220`). Tái hiện bằng MainWindow offscreen: `capture_page_png` trực tiếp OK (624 màu) nhưng qua `capture_all_pages` trống → nguyên nhân là `central.setUpdatesEnabled(False)` làm `QWidget.render()` bỏ vẽ. Đã bỏ đoạn đó trong `exporter.capture_all_pages`.
+14. **v1.1.1 — nút "Mở thư mục":** thêm `exporter.open_in_file_manager()`; `Toast.show_message(..., action_text, action_callback)` có nút hành động (giữ 9 s, dừng tự ẩn khi hover, có icon `folder` + QSS `toastAction`); gắn vào toast sau khi xuất PNG/PDF/TXT/JSON; thêm mục menu "Mở thư mục báo cáo (Reports)" (`MainWindow.open_reports_folder`).
+15. **v1.1.1 — kiểm thử & phát hành:** thêm `TestExportGui` (2 test: `test_capture_all_pages_renders_content` kiểm tra >1 màu trên cả 7 ảnh, `test_open_in_file_manager_missing_path`) → 57/57 OK; chạy e2e offscreen qua MainWindow thật (auto-scan → PNG 7 ảnh có 245–1327 màu, Visual PDF 381 KB, Text PDF 94 KB, toast button + callback đúng path); bump VERSION `1.1.1`; build EXE; tag + GitHub Release `v1.1.1`.
 
 ## 7. Kết quả kiểm thử (bằng chứng)
 
@@ -217,7 +221,8 @@ Máy kiểm thử thật: `DESKTOP-HC6R7OO` — AMD Ryzen 3 3100 (4C/8T, AM4), A
 | Kiểm thử | Kết quả |
 | --- | --- |
 | Quét thật (`collect_hardware_info`) | `source: powershell`, `warnings: []`; đủ trường Pro (boost, tập lệnh, kênh, XMP, SMART, upgrade) |
-| Unit test (`unittest discover -s tests`) | **55/55 OK** (33 + 22), ~0.76 s |
+| Unit test (`unittest discover -s tests`) | **57/57 OK** (33 + 24), ~2.2 s |
+| E2E xuất báo cáo v1.1.1 (offscreen, MainWindow thật) | 7 PNG có 245–1327 màu (không còn trống); Visual PDF 381 KB; Text PDF 94 KB; toast có nút "Mở thư mục" → callback nhận đúng thư mục/tệp; menu "Mở thư mục báo cáo" OK |
 | GUI offscreen (v1.1.0) | Toggle đổi mode tức thì; xuất 7 PNG + Text PDF + Visual PDF thành công; Pro/Standard PNG khác chiều cao đúng như thiết kế |
 | Offscreen 2 chế độ (sau khi sửa ngữ nghĩa Standard = v1.0.0) | Chiều cao PNG (px) — Standard: overview 1790, cpu 1642, mainboard 1884, ram 1452, gpu 1418, storage 3392, os 1586; Pro: 1790 / 2162 / 4010 / 2534 / 1510 / 5832 / 1586. Text PDF: 94.7 KB (std) vs 101.5 KB (pro). Markdown: 5258 vs 8942 ký tự; Standard không chứa Boost/Tập lệnh/S.M.A.R.T/Khuyến nghị/CAS/Serial/Tần số quét, Pro có đủ |
 | `src\build_exe.bat` (qua staging + robocopy) | `release\GetInfo\` ~174 MB, có `_internal\getinfo\collector.ps1` |

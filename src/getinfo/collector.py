@@ -4,7 +4,7 @@ Nguồn chính: PowerShell (CIM/WMI + registry + storage reliability) thông qua
 ``collector.ps1``. Nguồn dự phòng: psutil / registry / platform (thông tin cơ bản)
 để ứng dụng vẫn hoạt động nếu PowerShell gặp sự cố.
 
-Phụ thuộc (v1.1.0): ``pip install PySide6 psutil reportlab pillow``
+Phụ thuộc (v1.1.1): ``pip install PySide6 psutil reportlab pillow``
 """
 
 from __future__ import annotations

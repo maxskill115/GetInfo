@@ -148,6 +148,7 @@ _ICON_BODIES: dict[str, str] = {
         '<circle cx="8.5" cy="9.5" r="1.6"/>'
         '<path d="m4 17 5-5 4 4 3-3 4 4"/>'
     ),
+    "folder": '<path d="M3 6.5a2 2 0 0 1 2-2h4.2l2 2.3H19a2 2 0 0 1 2 2v8.7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     "dot": '<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
 }
 
@@ -555,6 +556,23 @@ QFrame#toastError QLabel#toastText {{
     color: #FECACA;
     font-size: 10pt;
     font-weight: 600;
+}}
+QPushButton#toastAction {{
+    background-color: #0E3346;
+    color: #A5F3FC;
+    border: 1px solid #1F5C74;
+    border-radius: 8px;
+    padding: 0 10px;
+    font-size: 9pt;
+    font-weight: 700;
+}}
+QPushButton#toastAction:hover {{
+    background-color: #12475F;
+    border-color: #2B7C9B;
+    color: #E0FBFF;
+}}
+QPushButton#toastAction:pressed {{
+    background-color: #0A2A3A;
 }}
 QScrollArea {{
     background: transparent;

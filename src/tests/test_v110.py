@@ -37,6 +37,12 @@ try:
 except Exception:  # pragma: no cover
     HAS_PIL = False
 
+try:
+    import PySide6  # noqa: F401
+    HAS_PYSIDE6 = True
+except Exception:  # pragma: no cover
+    HAS_PYSIDE6 = False
+
 import test_getinfo as base
 
 
@@ -50,8 +56,8 @@ def _make_data(raw: dict | None = None) -> dict:
 class TestVersionAndMutex(unittest.TestCase):
     def test_version_constants(self) -> None:
         self.assertEqual(APP_NAME, "GetInfo")
-        self.assertEqual(VERSION, "1.1.0")
-        self.assertEqual(WINDOW_TITLE, "GetInfo v1.1.0 - Windows Hardware Diagnostic")
+        self.assertEqual(VERSION, "1.1.1")
+        self.assertEqual(WINDOW_TITLE, "GetInfo v1.1.1 - Windows Hardware Diagnostic")
         self.assertIn("GetInfo_SingleInstance_Mutex", MUTEX_NAME)
 
     def test_single_instance_guard(self) -> None:
@@ -398,6 +404,52 @@ class TestReportingModes(unittest.TestCase):
             self.assertEqual(content[:5], b"%PDF-")
             # Ảnh cao 3000px sẽ được cắt thành nhiều trang -> nhiều hơn 1 trang nội dung
             self.assertGreater(content.count(b"/Type /Page\n") + content.count(b"/Type /Page "), 2)
+
+
+class TestExportGui(unittest.TestCase):
+    """Kiểm thử hồi quy lỗi chụp ảnh PNG trống (toàn bộ ảnh chỉ có 1 màu nền)."""
+
+    def setUp(self) -> None:
+        self.data = _make_data()
+
+    @unittest.skipUnless(HAS_PYSIDE6 and HAS_PIL, "Cần PySide6 + pillow để test chụp ảnh")
+    def test_capture_all_pages_renders_content(self) -> None:
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication, QStackedWidget
+
+        from getinfo.exporter import capture_all_pages
+        from getinfo.pages import create_pages
+
+        app = QApplication.instance() or QApplication([])
+        stack = QStackedWidget()
+        pages = create_pages()
+        for page in pages.values():
+            stack.addWidget(page)
+        stack.resize(1080, 800)
+        stack.show()
+        app.processEvents()
+        for page in pages.values():
+            page.update_data(self.data, MODE_STANDARD)
+        stack.setCurrentWidget(pages["cpu"])
+        app.processEvents()
+
+        results = capture_all_pages(stack, pages)
+        self.assertEqual(len(results), 7)
+        for key, _title, png in results:
+            self.assertTrue(png.startswith(b"\x89PNG"), f"Ảnh {key} không phải PNG hợp lệ")
+            image = Image.open(io.BytesIO(png)).convert("RGB")
+            colors = image.getcolors(maxcolors=1_000_000)
+            self.assertTrue(
+                colors and len(colors) > 1,
+                f"Ảnh {key} bị trống (chỉ có {len(colors) if colors else 0} màu) — lỗi setUpdatesEnabled/không vẽ",
+            )
+
+    def test_open_in_file_manager_missing_path(self) -> None:
+        from getinfo.exporter import open_in_file_manager
+
+        self.assertFalse(open_in_file_manager(Path(tempfile.gettempdir()) / "getinfo_khong_ton_tai_xyz"))
 
 
 if __name__ == "__main__":

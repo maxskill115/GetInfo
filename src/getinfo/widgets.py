@@ -848,12 +848,24 @@ class Toast(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 0, 18, 0)
         layout.setSpacing(9)
+        self._layout = layout
         self.icon_label = QLabel(self)
         self.icon_label.setFixedSize(16, 16)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.text_label = make_label("", "toastText")
         layout.addWidget(self.icon_label)
         layout.addWidget(self.text_label)
+        self.action_btn = QPushButton("Mở thư mục", self)
+        self.action_btn.setObjectName("toastAction")
+        self.action_btn.setIcon(icon("folder", "#A5F3FC", 14))
+        self.action_btn.setIconSize(QSize(14, 14))
+        self.action_btn.setFixedHeight(26)
+        self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.action_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.action_btn.hide()
+        self.action_btn.clicked.connect(self._on_action_clicked)
+        layout.addWidget(self.action_btn)
+        self._action_cb = None
 
         self._effect = QGraphicsOpacityEffect(self)
         self._effect.setOpacity(1.0)
@@ -869,7 +881,15 @@ class Toast(QFrame):
         self._timer.timeout.connect(self._animation.start)
         self.hide()
 
-    def show_message(self, text: str, kind: str = "success", msec: int = 2800) -> None:
+    def show_message(
+        self,
+        text: str,
+        kind: str = "success",
+        msec: int = 2800,
+        *,
+        action_text: str | None = None,
+        action_callback=None,
+    ) -> None:
         self._timer.stop()
         self._animation.stop()
         self._effect.setOpacity(1.0)
@@ -885,11 +905,47 @@ class Toast(QFrame):
         self.style().unpolish(self)
         self.style().polish(self)
         self.text_label.setText(text)
+
+        self._action_cb = action_callback
+        if action_text and action_callback is not None:
+            self.action_btn.setText(action_text)
+            self.action_btn.show()
+            self._layout.setContentsMargins(16, 0, 10, 0)
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            # Có nút bấm thì giữ toast lâu hơn để người dùng kịp bấm.
+            if msec <= 2800:
+                msec = 9000
+        else:
+            self.action_btn.hide()
+            self._layout.setContentsMargins(16, 0, 18, 0)
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
         self.adjustSize()
         self.reposition()
         self.show()
         self.raise_()
         self._timer.start(msec)
+
+    def _on_action_clicked(self) -> None:
+        callback = self._action_cb
+        self._action_cb = None
+        self.dismiss()
+        if callback is not None:
+            try:
+                callback()
+            except Exception:
+                pass
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        # Rê chuột vào toast có nút thì tạm dừng tự ẩn để người dùng kịp bấm.
+        if self.action_btn.isVisible():
+            self._timer.stop()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        if self.action_btn.isVisible() and self.isVisible() and not self._timer.isActive():
+            self._timer.start(2500)
+        super().leaveEvent(event)
 
     def dismiss(self) -> None:
         """Ẩn toast ngay lập tức (không chạy hiệu ứng mờ dần)."""

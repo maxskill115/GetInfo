@@ -1,4 +1,4 @@
-"""Cửa sổ chính của ứng dụng GetInfo v1.1.0."""
+"""Cửa sổ chính của ứng dụng GetInfo v1.1.1."""
 
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ from .exporter import (
     ExportWorker,
     capture_all_pages,
     images_folder_name,
+    open_in_file_manager,
     reports_root,
 )
 from .formatter import fmt_scan_clock, format_json, format_report
@@ -275,11 +276,16 @@ class MainWindow(QMainWindow):
         self.export_menu.addSeparator()
         self._act_txt = self.export_menu.addAction(icon("file_text", "#C7D7EA", 16), "Văn bản TXT")
         self._act_json = self.export_menu.addAction(icon("braces", "#C7D7EA", 16), "Dữ liệu JSON")
+        self.export_menu.addSeparator()
+        self._act_open_reports = self.export_menu.addAction(
+            icon("folder", "#C7D7EA", 16), "Mở thư mục báo cáo (Reports)"
+        )
         self._act_png.triggered.connect(self.export_images_png)
         self._act_visual_pdf.triggered.connect(self.export_visual_pdf)
         self._act_text_pdf.triggered.connect(self.export_text_pdf)
         self._act_txt.triggered.connect(self.export_txt)
         self._act_json.triggered.connect(self.export_json)
+        self._act_open_reports.triggered.connect(self.open_reports_folder)
         self.export_btn.setMenu(self.export_menu)
 
         for button in (self.refresh_btn, self.copy_btn, self.export_btn):
@@ -549,7 +555,11 @@ class MainWindow(QMainWindow):
             self.toast.show_message("Xuất file TXT thất bại", "error")
             return
         self._last_export_path = str(target)
-        self.toast.show_message(f"Đã xuất TXT: {target.name}", "success", 3400)
+        self.toast.show_message(
+            f"Đã xuất TXT: {target.name}", "success", 3400,
+            action_text="Mở thư mục",
+            action_callback=lambda p=str(target): open_in_file_manager(p, select_file=True),
+        )
 
     def export_json(self) -> None:
         if not self._data or self._scanning or self._exporting:
@@ -572,7 +582,11 @@ class MainWindow(QMainWindow):
             self.toast.show_message("Xuất file JSON thất bại", "error")
             return
         self._last_export_path = str(target)
-        self.toast.show_message(f"Đã xuất JSON: {target.name}", "success", 3400)
+        self.toast.show_message(
+            f"Đã xuất JSON: {target.name}", "success", 3400,
+            action_text="Mở thư mục",
+            action_callback=lambda p=str(target): open_in_file_manager(p, select_file=True),
+        )
 
     def export_images_png(self) -> None:
         if not self._data or self._scanning or self._exporting:
@@ -674,6 +688,17 @@ class MainWindow(QMainWindow):
         self._export_thread.finished.connect(self._export_thread.deleteLater)
         self._export_thread.start()
 
+    def open_reports_folder(self) -> None:
+        """Mở thư mục Reports (tạo nếu chưa có) trong Windows Explorer."""
+        try:
+            folder = reports_root()
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.toast.show_message(f"Không thể mở thư mục báo cáo: {exc}", "error", 4000)
+            return
+        if not open_in_file_manager(folder):
+            self.toast.show_message(f"Không thể mở thư mục: {folder}", "error", 3600)
+
     def _on_capture_progress(self, index: int, total: int, title: str) -> None:
         self._set_progress(2 + int(29 * index / max(1, total)), f"Đang chụp tab {title} ({index}/{total})...")
         QApplication.processEvents()
@@ -694,12 +719,20 @@ class MainWindow(QMainWindow):
             count = result.get("count", 0)
             self._set_progress(100, "Hoàn tất xuất ảnh PNG")
             self._set_status("ready", "Xuất ảnh PNG thành công", f"{count} ảnh ({mode_label})", path)
-            self.toast.show_message(f"Đã xuất {count} ảnh PNG vào {Path(path).name}", "success", 3600)
+            self.toast.show_message(
+                f"Đã xuất {count} ảnh PNG vào {Path(path).name}", "success", 3600,
+                action_text="Mở thư mục",
+                action_callback=lambda p=path: open_in_file_manager(p),
+            )
         else:
             name = Path(path).name
             self._set_progress(100, "Hoàn tất xuất PDF")
             self._set_status("ready", "Xuất PDF thành công", f"{name} ({mode_label})", path)
-            self.toast.show_message(f"Đã xuất PDF: {name}", "success", 3600)
+            self.toast.show_message(
+                f"Đã xuất PDF: {name}", "success", 3600,
+                action_text="Mở thư mục",
+                action_callback=lambda p=path: open_in_file_manager(p, select_file=True),
+            )
 
     @Slot(str)
     def _on_export_failed(self, message: str) -> None:

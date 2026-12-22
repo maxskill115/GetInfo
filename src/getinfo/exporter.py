@@ -9,6 +9,8 @@ nặng còn lại (ghi file PNG, dàn trang PDF bằng ReportLab/Pillow) chạy 
 from __future__ import annotations
 
 import io
+import os
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -50,6 +52,41 @@ def reports_root() -> Path:
 def images_folder_name(moment: datetime | None = None) -> str:
     moment = moment or datetime.now()
     return f"Images_{moment.strftime('%Y%m%d_%H%M%S')}"
+
+
+def open_in_file_manager(path: str | Path, select_file: bool = False) -> bool:
+    """Mở thư mục chứa ``path`` trong Windows Explorer (hoặc trình quản lý tệp mặc định).
+
+    - ``path`` là thư mục → mở thư mục đó.
+    - ``path`` là tệp → mở thư mục cha; nếu ``select_file=True`` thì bôi đen tệp trong Explorer.
+    """
+    target = Path(path)
+    try:
+        if not target.exists():
+            return False
+    except OSError:
+        return False
+
+    if os.name == "nt":
+        try:
+            if select_file and target.is_file():
+                # Dùng chuỗi lệnh để Explorer hiểu đúng /select,"đường dẫn có khoảng trắng".
+                subprocess.Popen(f'explorer /select,"{target}"')
+            else:
+                folder = target if target.is_dir() else target.parent
+                os.startfile(str(folder))  # type: ignore[attr-defined]
+            return True
+        except Exception:
+            pass
+
+    try:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        folder = target if target.is_dir() else target.parent
+        return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))))
+    except Exception:
+        return False
 
 
 def capture_page_png(page: Any, scale: float = 2.0) -> bytes:
@@ -115,13 +152,13 @@ def capture_all_pages(stack: Any, pages: dict[str, Any], progress_cb=None) -> li
     """Chụp lần lượt tất cả các tab theo đúng chế độ hiện tại (GUI thread).
 
     Trả về danh sách ``(key, tiêu đề, png_bytes)``.
+
+    Lưu ý: KHÔNG được gọi ``setUpdatesEnabled(False)`` trên cửa sổ trong lúc
+    render — Qt sẽ bỏ qua việc vẽ và ``QWidget.render()`` trả về ảnh trống chỉ
+    có nền (lỗi đã gặp ở bản v1.1.0).
     """
     results: list[tuple[str, str, bytes]] = []
     current = stack.currentWidget()
-    central = stack.window()
-    updates_was_enabled = central.updatesEnabled() if central is not None else True
-    if central is not None:
-        central.setUpdatesEnabled(False)
     total = len(PAGE_EXPORT_ORDER)
     try:
         for idx, (key, title, _filename) in enumerate(PAGE_EXPORT_ORDER, start=1):
@@ -142,8 +179,6 @@ def capture_all_pages(stack: Any, pages: dict[str, Any], progress_cb=None) -> li
     finally:
         if current is not None:
             stack.setCurrentWidget(current)
-        if central is not None:
-            central.setUpdatesEnabled(updates_was_enabled)
         QApplication.processEvents()
     return results
 
