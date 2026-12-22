@@ -56,8 +56,8 @@ def _make_data(raw: dict | None = None) -> dict:
 class TestVersionAndMutex(unittest.TestCase):
     def test_version_constants(self) -> None:
         self.assertEqual(APP_NAME, "GetInfo")
-        self.assertEqual(VERSION, "1.1.1")
-        self.assertEqual(WINDOW_TITLE, "GetInfo v1.1.1 - Windows Hardware Diagnostic")
+        self.assertEqual(VERSION, "1.1.2")
+        self.assertEqual(WINDOW_TITLE, "GetInfo v1.1.2 - Windows Hardware Diagnostic")
         self.assertIn("GetInfo_SingleInstance_Mutex", MUTEX_NAME)
 
     def test_single_instance_guard(self) -> None:
@@ -450,6 +450,60 @@ class TestExportGui(unittest.TestCase):
         from getinfo.exporter import open_in_file_manager
 
         self.assertFalse(open_in_file_manager(Path(tempfile.gettempdir()) / "getinfo_khong_ton_tai_xyz"))
+
+
+class TestStatusCard(unittest.TestCase):
+    """Kiểm thử thẻ trạng thái ở chân sidebar (StatusCard)."""
+
+    @unittest.skipUnless(HAS_PYSIDE6, "Cần PySide6")
+    def test_rows_and_states(self) -> None:
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+
+        from getinfo.widgets import StatusCard
+
+        app = QApplication.instance() or QApplication([])
+        card = StatusCard()
+        card.resize(206, 120)
+
+        card.set_state(
+            "ready",
+            "Xuất PDF thành công",
+            rows=[
+                ("Chế độ", "Chuyên sâu (Pro)"),
+                ("Tệp", "GetInfo_Visual_test.pdf", r"C:\x\GetInfo_Visual_test.pdf", "middle"),
+            ],
+            tooltip=r"C:\x\GetInfo_Visual_test.pdf",
+            action_text="Mở thư mục",
+            action_callback=lambda: None,
+        )
+        app.processEvents()
+        self.assertEqual(list(card._rows.keys()), ["Chế độ", "Tệp"])
+        self.assertTrue(card.divider.isVisibleTo(card))
+        self.assertTrue(card.action_btn.isVisibleTo(card))
+        self.assertFalse(card.detail.isVisibleTo(card))
+        self.assertEqual(card._rows["Tệp"].toolTip(), r"C:\x\GetInfo_Visual_test.pdf")
+
+        # Đổi trạng thái: các dòng cũ phải bị gỡ khỏi layout (không vẽ chồng)
+        card.set_state("scan", "Đang quét...", rows=[("Tiến độ", "0%")], detail="Đang đọc...")
+        app.processEvents()
+        self.assertEqual(list(card._rows.keys()), ["Tiến độ"])
+        self.assertEqual(card.rows_layout.count(), 2)
+        self.assertFalse(card.action_btn.isVisibleTo(card))
+        self.assertTrue(card.detail.isVisibleTo(card))
+        card.update_row("Tiến độ", "42%")
+        self.assertEqual(card._rows["Tiến độ"].full_text(), "42%")
+        card.set_detail("Xong")
+        self.assertEqual(card.detail.text(), "Xong")
+
+        # Trạng thái lỗi không có dòng khoá/giá trị -> ẩn đường phân cách
+        card.set_state("error", "Quét thất bại", detail="Lỗi")
+        app.processEvents()
+        self.assertEqual(card.rows_layout.count(), 0)
+        self.assertFalse(card.divider.isVisibleTo(card))
+        self.assertEqual(card.dot._color.name().upper(), "#F87171")
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QSpacerItem,
     QVBoxLayout,
     QWidget,
 )
@@ -31,9 +32,11 @@ from PySide6.QtWidgets import (
 from .formatter import UNKNOWN, fmt_percent, nz
 from .theme import (
     ACCENT,
+    AMBER,
     BADGE_TONES,
     BORDER,
     CARD,
+    GREEN,
     RED,
     TONES,
     icon,
@@ -100,9 +103,17 @@ def make_button(
 class ElidedLabel(QLabel):
     """QLabel tự cắt ngắn bằng dấu … khi không đủ chỗ, tooltip hiển thị đầy đủ."""
 
-    def __init__(self, text: str = "", object_name: str | None = None, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        text: str = "",
+        object_name: str | None = None,
+        parent: QWidget | None = None,
+        *,
+        elide_mode: Qt.TextElideMode = Qt.TextElideMode.ElideRight,
+    ) -> None:
         super().__init__(parent)
         self._full_text = text
+        self._elide_mode = elide_mode
         self.setTextFormat(Qt.TextFormat.PlainText)
         if object_name:
             self.setObjectName(object_name)
@@ -129,10 +140,227 @@ class ElidedLabel(QLabel):
     def _apply_elide(self) -> None:
         width = max(0, self.width() - 2)
         elided = self.fontMetrics().elidedText(
-            self._full_text, Qt.TextElideMode.ElideRight, width
+            self._full_text, self._elide_mode, width
         ) if width > 0 else self._full_text
         if super().text() != elided:
             super().setText(elided)
+
+
+# ---------------------------------------------------------------------------
+# Thẻ trạng thái ở chân sidebar
+# ---------------------------------------------------------------------------
+STATUS_KIND_COLORS = {
+    "ready": GREEN,
+    "scan": AMBER,
+    "error": RED,
+    "idle": "#64748B",
+}
+
+
+class StatusDot(QWidget):
+    """Chấm trạng thái có quầng sáng mờ (tự vẽ để không phụ thuộc font hệ thống)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._color = QColor(STATUS_KIND_COLORS["idle"])
+        self.setFixedSize(18, 18)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+    def set_color(self, color: str) -> None:
+        self._color = QColor(color)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        halo = QColor(self._color)
+        halo.setAlpha(52)
+        painter.setBrush(halo)
+        painter.drawEllipse(QRectF(cx - 8.5, cy - 8.5, 17.0, 17.0))
+        painter.setBrush(self._color)
+        painter.drawEllipse(QRectF(cx - 4.5, cy - 4.5, 9.0, 9.0))
+        painter.end()
+
+
+class StatusCard(QFrame):
+    """Thẻ trạng thái chuyên nghiệp cho sidebar.
+
+    Cấu trúc: chấm trạng thái + tiêu đề, đường phân cách, các dòng khoá/giá trị
+    (giá trị dài tự cắt bằng dấu … và có tooltip đầy đủ), ghi chú và nút hành động.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("statusBox")
+        self._row_specs: list[tuple[str, Qt.TextElideMode]] = []
+        self._rows: dict[str, ElidedLabel] = {}
+        self._has_rows = False
+        self._has_detail = False
+        self._has_action = False
+        self._action_cb = None
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 12, 14, 13)
+        root.setSpacing(0)
+
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.setSpacing(7)
+        self.dot = StatusDot()
+        header.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignTop)
+        self.title = make_label("Sẵn sàng", "statusTitle", wrap=True)
+        header.addWidget(self.title, 1)
+        root.addLayout(header)
+
+        self._sp_top = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        root.addItem(self._sp_top)
+        self.divider = QFrame()
+        self.divider.setObjectName("statusDivider")
+        self.divider.setFixedHeight(1)
+        root.addWidget(self.divider)
+        self._sp_mid = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        root.addItem(self._sp_mid)
+
+        self.rows_host = QWidget()
+        self.rows_host.setObjectName("statusRows")
+        self.rows_layout = QGridLayout(self.rows_host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setHorizontalSpacing(8)
+        self.rows_layout.setVerticalSpacing(6)
+        self.rows_layout.setColumnStretch(0, 0)
+        self.rows_layout.setColumnStretch(1, 1)
+        root.addWidget(self.rows_host)
+
+        self._sp_detail = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        root.addItem(self._sp_detail)
+        self.detail = make_label("", "statusDetail", wrap=True)
+        root.addWidget(self.detail)
+
+        self._sp_action = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        root.addItem(self._sp_action)
+        self.action_btn = QPushButton("Mở thư mục", self)
+        self.action_btn.setObjectName("statusAction")
+        self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.action_btn.setFixedHeight(28)
+        self.action_btn.setIcon(icon("folder", "#A5F3FC", 14))
+        self.action_btn.setIconSize(QSize(14, 14))
+        self.action_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.action_btn.clicked.connect(self._on_action_clicked)
+        root.addWidget(self.action_btn)
+
+        self._relayout()
+
+    # -- API công khai -----------------------------------------------------
+    def set_state(
+        self,
+        kind: str,
+        title: str,
+        *,
+        rows: list[tuple[str, str]] | list[tuple[str, str, str]] | None = None,
+        detail: str = "",
+        tooltip: str = "",
+        action_text: str | None = None,
+        action_callback=None,
+    ) -> None:
+        self.dot.set_color(STATUS_KIND_COLORS.get(kind, STATUS_KIND_COLORS["idle"]))
+        self.title.setText(title)
+        self._set_rows(rows or [])
+        self.detail.setText(detail or "")
+        self._has_detail = bool(detail)
+        self._has_action = bool(action_text) and action_callback is not None
+        if self._has_action:
+            self.action_btn.setText(action_text or "")
+            self._action_cb = action_callback
+        else:
+            self._action_cb = None
+        self.setToolTip(tooltip or "")
+        self._relayout()
+
+    def set_detail(self, text: str) -> None:
+        self.detail.setText(text or "")
+        self._has_detail = bool(text)
+        self._relayout()
+
+    def update_row(self, key: str, value: str, tooltip: str | None = None) -> None:
+        label = self._rows.get(key)
+        if label is None:
+            return
+        label.set_full_text(value)
+        if tooltip:
+            label.setToolTip(tooltip)
+
+    # -- Nội bộ ------------------------------------------------------------
+    def _set_rows(self, rows: list) -> None:
+        norm: list[tuple[str, str, str, Qt.TextElideMode]] = []
+        for row in rows:
+            key, value = row[0], row[1]
+            tip = row[2] if len(row) > 2 else ""
+            mode = (
+                Qt.TextElideMode.ElideMiddle
+                if len(row) > 3 and str(row[3]).lower() == "middle"
+                else Qt.TextElideMode.ElideRight
+            )
+            norm.append((key, value, tip, mode))
+        specs = [(r[0], r[3]) for r in norm]
+        if specs != self._row_specs:
+            self._clear_rows()
+            for i, (key, _value, _tip, mode) in enumerate(norm):
+                key_label = make_label(key, "statusKey")
+                key_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                value_label = ElidedLabel("", "statusValue", elide_mode=mode)
+                value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.rows_layout.addWidget(key_label, i, 0)
+                self.rows_layout.addWidget(value_label, i, 1)
+                self._rows[key] = value_label
+            self._row_specs = specs
+        for key, value, tip, _mode in norm:
+            label = self._rows[key]
+            label.set_full_text(value)
+            if tip:
+                label.setToolTip(tip)
+        self._has_rows = bool(norm)
+
+    def _clear_rows(self) -> None:
+        while self.rows_layout.count():
+            item = self.rows_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                # Gỡ khỏi cây widget ngay để không bị vẽ chồng lên các dòng mới
+                # (deleteLater chỉ thực sự xoá sau khi event loop xử lý).
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        self._rows.clear()
+        self._row_specs = []
+
+    @staticmethod
+    def _gap(spacer: QSpacerItem, height: int) -> None:
+        spacer.changeSize(0, height, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+
+    def _relayout(self) -> None:
+        has_rows, has_detail, has_action = self._has_rows, self._has_detail, self._has_action
+        self.divider.setVisible(has_rows)
+        self.rows_host.setVisible(has_rows)
+        self.detail.setVisible(has_detail)
+        self.action_btn.setVisible(has_action)
+        self._gap(self._sp_top, 10 if has_rows else 0)
+        self._gap(self._sp_mid, 8 if has_rows else 0)
+        if has_rows and has_detail:
+            gap_detail = 7
+        elif has_detail:
+            gap_detail = 5
+        else:
+            gap_detail = 0
+        self._gap(self._sp_detail, gap_detail)
+        self._gap(self._sp_action, 9 if has_action else 0)
+        self.updateGeometry()
+
+    def _on_action_clicked(self) -> None:
+        callback = self._action_cb
+        if callback is not None:
+            callback()
 
 
 # ---------------------------------------------------------------------------

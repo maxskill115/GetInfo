@@ -1,4 +1,4 @@
-"""Cửa sổ chính của ứng dụng GetInfo v1.1.1."""
+"""Cửa sổ chính của ứng dụng GetInfo v1.1.2."""
 
 from __future__ import annotations
 
@@ -12,14 +12,11 @@ from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
     QProgressBar,
-    QPushButton,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -41,13 +38,14 @@ from .exporter import (
 from .formatter import fmt_scan_clock, format_json, format_report
 from .pages import create_pages
 from .reporting import MODE_LABELS, MODE_PRO, MODE_STANDARD, format_markdown
-from .theme import AMBER, GREEN, RED, icon, make_app_icon
+from .theme import icon, make_app_icon
 from .widgets import (
     BrandMark,
     ElidedLabel,
     LoadingPage,
     ModeToggle,
     NavButton,
+    StatusCard,
     Toast,
     make_button,
     make_label,
@@ -94,13 +92,6 @@ PAGE_META = {
         "Hệ điều hành",
         "Tên hệ điều hành, phiên bản, build, kiến trúc và thời gian hoạt động",
     ),
-}
-
-STATUS_COLORS = {
-    "ready": GREEN,
-    "scan": AMBER,
-    "error": RED,
-    "idle": "#64748B",
 }
 
 
@@ -201,27 +192,10 @@ class MainWindow(QMainWindow):
 
         sb.addStretch(1)
 
-        status_box = QFrame()
-        status_box.setObjectName("statusBox")
-        status_layout = QVBoxLayout(status_box)
-        status_layout.setContentsMargins(12, 10, 12, 11)
-        status_layout.setSpacing(3)
-        status_top = QHBoxLayout()
-        status_top.setContentsMargins(0, 0, 0, 0)
-        status_top.setSpacing(6)
-        self.status_dot = QLabel("●")
-        self.status_dot.setStyleSheet("color: #64748B; font-size: 12pt;")
-        self.status_dot.setFixedWidth(14)
-        status_top.addWidget(self.status_dot)
-        self.status_title = make_label("Sẵn sàng", "statusTitle")
-        status_top.addWidget(self.status_title, 1)
-        status_layout.addLayout(status_top)
-        self.status_line1 = make_label("Chưa quét", "statusDetail", wrap=True)
-        self.status_line2 = make_label("", "statusDetail", wrap=True)
-        status_layout.addWidget(self.status_line1)
-        status_layout.addWidget(self.status_line2)
-        sb.addWidget(status_box)
-        sb.addSpacing(8)
+        self.status_card = StatusCard()
+        self.status_card.set_state("idle", "Sẵn sàng", detail="Chưa có dữ liệu quét")
+        sb.addWidget(self.status_card)
+        sb.addSpacing(10)
         version_label = make_label(f"{APP_NAME} v{VERSION}  •  Windows", "brandVersion", align=Qt.AlignmentFlag.AlignHCenter)
         sb.addWidget(version_label)
         root.addWidget(sidebar)
@@ -387,14 +361,26 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Trạng thái & quét dữ liệu
     # ------------------------------------------------------------------
-    def _set_status(self, kind: str, title: str, line1: str | None = None, line2: str | None = None) -> None:
-        color = STATUS_COLORS.get(kind, STATUS_COLORS["idle"])
-        self.status_dot.setStyleSheet(f"color: {color}; font-size: 12pt;")
-        self.status_title.setText(title)
-        if line1 is not None:
-            self.status_line1.setText(line1)
-        if line2 is not None:
-            self.status_line2.setText(line2)
+    def _set_status(
+        self,
+        kind: str,
+        title: str,
+        rows: list[tuple] | None = None,
+        detail: str = "",
+        *,
+        tooltip: str = "",
+        action_text: str | None = None,
+        action_callback=None,
+    ) -> None:
+        self.status_card.set_state(
+            kind,
+            title,
+            rows=rows,
+            detail=detail,
+            tooltip=tooltip,
+            action_text=action_text,
+            action_callback=action_callback,
+        )
 
     def _set_progress(self, percent: int, message: str | None = None) -> None:
         self.progress_bar.setValue(max(0, min(100, int(percent))))
@@ -429,7 +415,7 @@ class MainWindow(QMainWindow):
         self._apply_busy_state()
         self._show_progress(True, "Đang khởi tạo bộ thu thập thông tin...")
         self._set_progress(0, "Đang khởi tạo bộ thu thập thông tin...")
-        self._set_status("scan", "Đang quét...", "Đang đọc thông tin phần cứng...", "Vui lòng đợi trong giây lát")
+        self._set_status("scan", "Đang quét...", [("Tiến độ", "0%")], "Đang đọc thông tin phần cứng...")
         if self._data is None:
             self.loading_page.reset_loading()
             self.stack.setCurrentIndex(0)
@@ -454,7 +440,8 @@ class MainWindow(QMainWindow):
         self.loading_page.set_progress(percent, message)
         self._set_progress(percent, f"{percent}% • {message}")
         if self._scanning:
-            self.status_line1.setText(f"{percent}%  •  {message}")
+            self.status_card.update_row("Tiến độ", f"{percent}%")
+            self.status_card.set_detail(message)
 
     @Slot(dict)
     def _on_scan_finished(self, data: dict) -> None:
@@ -466,8 +453,12 @@ class MainWindow(QMainWindow):
         meta = data.get("meta", {})
         scan_clock = fmt_scan_clock(meta.get("scanned_at"))
         scan_secs = meta.get("scan_seconds")
-        time_text = f"Thời gian: {scan_secs:.2f} giây" if scan_secs is not None else ""
-        self._set_status("ready", "Sẵn sàng", f"Quét lúc {scan_clock}", time_text)
+        rows: list[tuple] = []
+        if scan_clock:
+            rows.append(("Lần quét", scan_clock))
+        if scan_secs is not None:
+            rows.append(("Thời gian", f"{scan_secs:.2f} giây"))
+        self._set_status("ready", "Sẵn sàng", rows)
         self._set_progress(100, "Hoàn tất quét phần cứng")
         self.progress_row.setVisible(False)
 
@@ -479,7 +470,7 @@ class MainWindow(QMainWindow):
     @Slot(str)
     def _on_scan_failed(self, message: str) -> None:
         self.loading_page.show_error(message or "Đã xảy ra lỗi không xác định khi quét phần cứng.")
-        self._set_status("error", "Quét thất bại", "Không thể hoàn tất quét phần cứng", "Nhấn “Thử lại” để quét lại")
+        self._set_status("error", "Quét thất bại", detail="Không thể hoàn tất quét phần cứng. Nhấn “Thử lại” để quét lại.")
         self.progress_row.setVisible(False)
         if self._data is None:
             self.toast.dismiss()
@@ -641,7 +632,12 @@ class MainWindow(QMainWindow):
         self.toast.dismiss()
         self._show_progress(True, "Đang chuẩn bị xuất báo cáo...")
         self._set_progress(1, "Đang chuẩn bị xuất báo cáo...")
-        self._set_status("scan", "Đang xuất báo cáo...", "Đang chuẩn bị dữ liệu...", MODE_LABELS[self._mode])
+        self._set_status(
+            "scan",
+            "Đang xuất báo cáo...",
+            [("Chế độ", MODE_LABELS[self._mode]), ("Tiến độ", "0%")],
+            "Đang chuẩn bị dữ liệu...",
+        )
 
         images: list[tuple[str, str, bytes]] = []
         if kind in (EXPORT_PNG, EXPORT_VISUAL_PDF):
@@ -654,7 +650,7 @@ class MainWindow(QMainWindow):
                 self._apply_busy_state()
                 self.progress_row.setVisible(False)
                 self.toast.show_message(f"Không thể chụp ảnh giao diện: {exc}", "error", 4000)
-                self._set_status("error", "Xuất thất bại", "Không thể chụp ảnh giao diện", str(exc))
+                self._set_status("error", "Xuất thất bại", detail=f"Không thể chụp ảnh giao diện. {exc}", tooltip=str(exc))
                 return
             self._set_progress(33, "Đang khởi tạo tệp xuất...")
 
@@ -707,7 +703,8 @@ class MainWindow(QMainWindow):
     def _on_export_progress(self, percent: int, message: str) -> None:
         self._set_progress(percent, message)
         if self._exporting:
-            self.status_line1.setText(f"{percent}%  •  {message}")
+            self.status_card.update_row("Tiến độ", f"{percent}%")
+            self.status_card.set_detail(message)
 
     @Slot(dict)
     def _on_export_finished(self, result: dict) -> None:
@@ -718,7 +715,18 @@ class MainWindow(QMainWindow):
         if kind == EXPORT_PNG:
             count = result.get("count", 0)
             self._set_progress(100, "Hoàn tất xuất ảnh PNG")
-            self._set_status("ready", "Xuất ảnh PNG thành công", f"{count} ảnh ({mode_label})", path)
+            self._set_status(
+                "ready",
+                "Xuất PNG thành công",
+                [
+                    ("Chế độ", mode_label),
+                    ("Số ảnh", f"{count} ảnh"),
+                    ("Thư mục", Path(path).name, path),
+                ],
+                tooltip=path,
+                action_text="Mở thư mục",
+                action_callback=lambda p=path: open_in_file_manager(p),
+            )
             self.toast.show_message(
                 f"Đã xuất {count} ảnh PNG vào {Path(path).name}", "success", 3600,
                 action_text="Mở thư mục",
@@ -727,7 +735,17 @@ class MainWindow(QMainWindow):
         else:
             name = Path(path).name
             self._set_progress(100, "Hoàn tất xuất PDF")
-            self._set_status("ready", "Xuất PDF thành công", f"{name} ({mode_label})", path)
+            self._set_status(
+                "ready",
+                "Xuất PDF thành công",
+                [
+                    ("Chế độ", mode_label),
+                    ("Tệp", name, path, "middle"),
+                ],
+                tooltip=path,
+                action_text="Mở thư mục",
+                action_callback=lambda p=path: open_in_file_manager(p, select_file=True),
+            )
             self.toast.show_message(
                 f"Đã xuất PDF: {name}", "success", 3600,
                 action_text="Mở thư mục",
@@ -736,7 +754,7 @@ class MainWindow(QMainWindow):
 
     @Slot(str)
     def _on_export_failed(self, message: str) -> None:
-        self._set_status("error", "Xuất báo cáo thất bại", "Không thể tạo tệp xuất", message)
+        self._set_status("error", "Xuất báo cáo thất bại", detail=f"Không thể tạo tệp xuất. {message}", tooltip=message)
         self.toast.show_message(f"Xuất báo cáo thất bại: {message}", "error", 4200)
 
     @Slot()

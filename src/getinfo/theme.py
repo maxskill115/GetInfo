@@ -301,18 +301,50 @@ QPushButton#navButton:checked {{
     font-weight: 600;
 }}
 QFrame#statusBox {{
-    background-color: #101D31;
-    border: 1px solid #1D2F49;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #13233B, stop:1 #0E1A2C);
+    border: 1px solid #22385A;
     border-radius: 12px;
+}}
+QFrame#statusDivider {{
+    background-color: #1E3250;
+    border: none;
 }}
 QLabel#statusTitle {{
     font-size: 9.5pt;
+    font-weight: 700;
+    color: #F1F7FE;
+}}
+QLabel#statusKey {{
+    font-size: 8pt;
+    font-weight: 600;
+    color: #6F86A3;
+}}
+QLabel#statusValue {{
+    font-size: 8.5pt;
     font-weight: 600;
     color: #DCE8F5;
 }}
 QLabel#statusDetail {{
     font-size: 8.5pt;
-    color: #7F95B0;
+    color: #8AA0BC;
+}}
+QPushButton#statusAction {{
+    background-color: #0E3346;
+    color: #A5F3FC;
+    border: 1px solid #1F5C74;
+    border-radius: 8px;
+    font-size: 8.5pt;
+    font-weight: 600;
+    padding: 0 10px;
+    text-align: left;
+}}
+QPushButton#statusAction:hover {{
+    background-color: #124258;
+    border-color: #2A7691;
+    color: #CFFAFE;
+}}
+QPushButton#statusAction:pressed {{
+    background-color: #0B2A3A;
 }}
 QLabel#brandVersion {{
     font-size: 8.5pt;

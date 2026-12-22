@@ -1,4 +1,4 @@
-# GetInfo v1.1.1 — Windows Hardware Diagnostic
+# GetInfo v1.1.2 — Windows Hardware Diagnostic
 
 Ứng dụng desktop Windows viết bằng Python + PySide6 giúp **quét và hiển thị thông tin phần cứng chi tiết** của máy tính: CPU, bo mạch chủ & BIOS, RAM theo từng khe cắm, card đồ họa (rời + onboard), ổ cứng & dung lượng từng phân vùng, hệ điều hành. Giao diện tối hiện đại, quét ở luồng nền nên không bao giờ treo, có **2 chế độ hiển thị (Standard / Pro)** chuyển tức thì bằng Toggle Switch, **Copy Markdown** và **xuất báo cáo đồng bộ 100% với chế độ đang xem**: ảnh PNG full-height từng tab, PDF trực quan, PDF văn bản/bảng biểu, TXT, JSON.
 
@@ -6,6 +6,13 @@
 
 > **Chạy nhanh (không cần cài Python):** nhấp đúp `release\GetInfo\GetInfo.exe`.
 > Toàn bộ mã nguồn nằm trong `src\`; bản build nằm riêng trong `release\`.
+
+## Có gì mới trong v1.1.2 (giao diện)
+
+- **Thẻ trạng thái sidebar được thiết kế lại** (`StatusCard`): chấm trạng thái có quầng sáng (xanh = sẵn sàng, hổ phách = đang quét/xuất, đỏ = lỗi, xám = chưa quét), tiêu đề in đậm, đường phân cách mảnh, các dòng **khoá / giá trị** thẳng hàng (ví dụ “Lần quét — 20:39:45”, “Thời gian — 0.00 giây”), nền chuyển sắc nhẹ và bo góc 12px.
+- **Không còn cảnh đường dẫn dài xuống dòng rối mắt**: tên tệp / thư mục được cắt gọn bằng dấu `…` (tệp PDF cắt giữa để giữ đuôi `.pdf`), di chuột vào để xem đường dẫn đầy đủ trong tooltip.
+- **Nút “Mở thư mục” ngay trong thẻ trạng thái** sau khi xuất PNG/PDF, kèm thông tin chế độ báo cáo và số ảnh đã xuất.
+- Khi đang quét / đang xuất: thẻ hiển thị dòng “Tiến độ” cập nhật theo phần trăm và thông báo từng bước ở dưới.
 
 ## Có gì mới trong v1.1.1 (bản vá)
 
@@ -174,7 +181,7 @@ G:\GetInfo
 │  │  ├─ getinfo.ico           # Icon ứng dụng (16→256 px)
 │  │  └─ screenshots\          # Ảnh chụp giao diện (7 trang)
 │  ├─ getinfo\
-│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.1", WINDOW_TITLE, MUTEX_NAME
+│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.2", WINDOW_TITLE, MUTEX_NAME
 │  │  ├─ single_instance.py    # Mutex CreateMutexW + đưa cửa sổ cũ lên trước
 │  │  ├─ collector.ps1         # Script PowerShell thu thập dữ liệu thô (CIM/WMI + registry + SMART)
 │  │  ├─ collector.py          # Gọi PowerShell, chuẩn hoá, dự phòng, nvidia-smi
@@ -184,21 +191,22 @@ G:\GetInfo
 │  │  ├─ exporter.py           # Chụp PNG full-height, ExportWorker (QThread), đường dẫn Reports
 │  │  ├─ formatter.py          # Định dạng số liệu, báo cáo TXT (2 chế độ), JSON, helper
 │  │  ├─ theme.py              # Màu sắc, QSS, icon SVG, logo, app icon
-│  │  ├─ widgets.py            # Card, Badge, StatTile, TilesRow, UsageBar, Toast, ModeToggle…
+│  │  ├─ widgets.py            # Card, Badge, StatTile, TilesRow, UsageBar, Toast, ModeToggle, StatusCard…
 │  │  ├─ pages.py              # 7 trang nội dung, mỗi trang hỗ trợ 2 chế độ
 │  │  └─ main_window.py        # Cửa sổ chính, sidebar, header, Toggle, QThread, copy/export
 │  └─ tests\
 │     ├─ test_getinfo.py       # 33 bài kiểm thử logic v1.0.0 (không cần giao diện)
-│     └─ test_v110.py          # 24 bài kiểm thử v1.1.x (mutex, chế độ, báo cáo, PDF, chụp ảnh)
+│     └─ test_v110.py          # 25 bài kiểm thử v1.1.x (mutex, chế độ, báo cáo, PDF, chụp ảnh, thẻ trạng thái)
 └─ release\                    # ===== BẢN BUILD (không đưa lên git) =====
-   ├─ GetInfo\                 # Bản mới nhất (hiện là v1.1.1) — chạy ngay GetInfo.exe
+   ├─ GetInfo\                 # Bản mới nhất (hiện là v1.1.2) — chạy ngay GetInfo.exe
    ├─ GetInfo_v1.0.0\GetInfo\  # Lưu trữ bản v1.0.0 (build lại từ commit v1.0.0)
    ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0 (có lỗi xuất ảnh trống)
    ├─ GetInfo_v1.1.1\GetInfo\  # Lưu trữ bản v1.1.1 (bản vá)
-   └─ GetInfo_v1.0.0-win64.zip, GetInfo_v1.1.0-win64.zip, GetInfo_v1.1.1-win64.zip  # Gói phát hành GitHub Releases
+   ├─ GetInfo_v1.1.2\GetInfo\  # Lưu trữ bản v1.1.2 (giao diện thẻ trạng thái)
+   └─ GetInfo_v1.0.0-win64.zip, GetInfo_v1.1.0-win64.zip, GetInfo_v1.1.1-win64.zip, GetInfo_v1.1.2-win64.zip  # Gói phát hành GitHub Releases
 ```
 
-> Các bản phát hành được lưu trữ vĩnh viễn trên **GitHub Releases** (`v1.0.0`, `v1.1.0`, `v1.1.1`) kèm file zip bản build; trong repo cũng có tag tương ứng (`git tag -l`).
+> Các bản phát hành được lưu trữ vĩnh viễn trên **GitHub Releases** (`v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.1.2`) kèm file zip bản build; trong repo cũng có tag tương ứng (`git tag -l`).
 
 > Không tách rời `GetInfo.exe` khỏi thư mục `_internal\` — chép nguyên thư mục `release\GetInfo\` khi mang sang máy khác.
 
@@ -211,10 +219,10 @@ cd G:\GetInfo\src
 python -X utf8 -m unittest discover -s tests -v
 ```
 
-Tổng cộng **57 bài kiểm thử**:
+Tổng cộng **58 bài kiểm thử**:
 
 - `tests\test_getinfo.py` (33 bài): định dạng số liệu, chuẩn hoá CPU (AMD/Intel, nhiều socket), RAM (DDR3/4/5, khe trống, thiếu dữ liệu), GPU (card rời/onboard/ảo/cơ bản, VRAM từ registry / `nvidia-smi` / WMI bị cắt 4 GB), lưu trữ (SSD/HDD/NVMe, thứ tự ưu tiên ổ C:, phân vùng mồ côi), hệ điều hành, mainboard/BIOS, chế độ dự phòng khi PowerShell lỗi, báo cáo TXT/JSON.
-- `tests\test_v110.py` (24 bài): hằng số phiên bản + tên mutex, suy luận tập lệnh & Boost Clock, dữ liệu Pro (kênh RAM, XMP, SMART, Khuyến nghị nâng cấp), luật chipset (A320/B450/B550/H610/B760/Z790…), **đồng bộ chế độ**: Standard có đầy đủ nội dung như v1.0.0 và không chứa chỉ số chuyên sâu mới, Pro có đủ cả hai, Markdown/TXT/Text PDF/Visual PDF đổi theo mode, dựng PDF nhiều trang từ ảnh dài, **hồi quy chụp ảnh full-height không bị trống** (offscreen GUI).
+- `tests\test_v110.py` (25 bài): hằng số phiên bản + tên mutex, suy luận tập lệnh & Boost Clock, dữ liệu Pro (kênh RAM, XMP, SMART, Khuyến nghị nâng cấp), luật chipset (A320/B450/B550/H610/B760/Z790…), **đồng bộ chế độ**: Standard có đầy đủ nội dung như v1.0.0 và không chứa chỉ số chuyên sâu mới, Pro có đủ cả hai, Markdown/TXT/Text PDF/Visual PDF đổi theo mode, dựng PDF nhiều trang từ ảnh dài, **hồi quy chụp ảnh full-height không bị trống** (offscreen GUI), **thẻ trạng thái sidebar** (đổi trạng thái không để sót dòng cũ, cập nhật tiến độ, màu chấm trạng thái).
 
 ## Đóng gói thành file EXE (tuỳ chọn)
 
@@ -258,6 +266,7 @@ Mỗi phiên bản được gắn tag và phát hành trên GitHub Releases đ�
 | **v1.0.0** | `v1.0.0` | `GetInfo_v1.0.0-win64.zip` | Bản gốc: 7 trang đầy đủ, Copy/TXT/JSON. |
 | **v1.1.0** | `v1.1.0` | `GetInfo_v1.1.0-win64.zip` | Thêm single-instance mutex, Toggle Standard/Pro, chỉ số Pro chuyên sâu, xuất PNG full-height / Visual PDF / Text PDF / Markdown, đa luồng + tiến trình. *(Lỗi đã biết: ảnh PNG/Visual PDF bị trống.)* |
 | **v1.1.1** | `v1.1.1` | `GetInfo_v1.1.1-win64.zip` | **Bản vá**: sửa lỗi ảnh xuất bị trống; thêm nút “Mở thư mục” sau khi xuất và mục “Mở thư mục báo cáo (Reports)” trong menu Xuất báo cáo. |
+| **v1.1.2** | `v1.1.2` | `GetInfo_v1.1.2-win64.zip` | **Giao diện**: thiết kế lại thẻ trạng thái sidebar (chấm trạng thái có quầng sáng, dòng khoá/giá trị, cắt gọn đường dẫn dài kèm tooltip, nút “Mở thư mục” trong thẻ, dòng tiến độ khi quét/xuất). |
 
 Tải tại: `https://github.com/maxskill115/GetInfo/releases`. Bản build cũng được giữ cục bộ trong `release\GetInfo_v<phiên bản>\GetInfo\`.
 
