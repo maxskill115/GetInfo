@@ -156,6 +156,7 @@ try {
             capacity              = $_.Capacity
             manufacturer          = Clean-Text $_.Manufacturer
             part_number           = Clean-Text $_.PartNumber
+            serial_number         = Clean-Text $_.SerialNumber
             speed                 = $_.Speed
             configured_clock_speed = $_.ConfiguredClockSpeed
             smbios_memory_type    = $_.SMBIOSMemoryType
@@ -278,17 +279,44 @@ function Convert-ToMediaLabel {
 $physicalDisks = @()
 try {
     $physicalDisks = @(Get-PhysicalDisk -ErrorAction Stop | ForEach-Object {
+        # S.M.A.R.T / độ tin cậy (có thể cần quyền Administrator; bỏ qua nếu lỗi).
+        $rel = $null
+        try { $rel = $_ | Get-StorageReliabilityCounter -ErrorAction Stop } catch { $rel = $null }
+        $smartTemp = $null; $smartPoh = $null; $smartWear = $null
+        $smartStartStop = $null; $smartLoadUnload = $null
+        $smartReadErr = $null; $smartReadErrUnc = $null
+        $smartWriteErr = $null; $smartWriteErrUnc = $null
+        if ($rel) {
+            $smartTemp = $rel.Temperature
+            $smartPoh = $rel.PowerOnHours
+            $smartWear = $rel.Wear
+            $smartStartStop = $rel.StartStopCycles
+            $smartLoadUnload = $rel.LoadUnloadCycles
+            $smartReadErr = $rel.ReadErrorsTotal
+            $smartReadErrUnc = $rel.ReadErrorsUncorrected
+            $smartWriteErr = $rel.WriteErrorsTotal
+            $smartWriteErrUnc = $rel.WriteErrorsUncorrected
+        }
         [PSCustomObject]@{
-            device_id          = Clean-Text $_.DeviceId
-            friendly_name      = Clean-Text $_.FriendlyName
-            serial_number      = Clean-Text $_.SerialNumber
-            media_type         = Convert-ToMediaLabel $_.MediaType
-            bus_type           = Convert-ToBusLabel $_.BusType
-            size               = $_.Size
-            spindle_speed      = $_.SpindleSpeed
-            health_status      = Clean-Text $_.HealthStatus
-            operational_status = $_.OperationalStatus
-            firmware_version   = Clean-Text $_.FirmwareVersion
+            device_id                 = Clean-Text $_.DeviceId
+            friendly_name             = Clean-Text $_.FriendlyName
+            serial_number             = Clean-Text $_.SerialNumber
+            media_type                = Convert-ToMediaLabel $_.MediaType
+            bus_type                  = Convert-ToBusLabel $_.BusType
+            size                      = $_.Size
+            spindle_speed             = $_.SpindleSpeed
+            health_status             = Clean-Text $_.HealthStatus
+            operational_status        = $_.OperationalStatus
+            firmware_version          = Clean-Text $_.FirmwareVersion
+            temperature_c             = $smartTemp
+            power_on_hours            = $smartPoh
+            wear_percent              = $smartWear
+            start_stop_cycles         = $smartStartStop
+            load_unload_cycles        = $smartLoadUnload
+            read_errors_total         = $smartReadErr
+            read_errors_uncorrected   = $smartReadErrUnc
+            write_errors_total        = $smartWriteErr
+            write_errors_uncorrected  = $smartWriteErrUnc
         }
     })
 } catch { Add-CollectorError 'physical_disk' $_ }

@@ -1,8 +1,10 @@
 """Thu thập và chuẩn hoá thông tin phần cứng Windows.
 
-Nguồn chính: PowerShell (CIM/WMI + registry) thông qua ``collector.ps1``.
-Nguồn dự phòng: psutil / registry / platform (thông tin cơ bản) để ứng dụng
-vẫn hoạt động nếu PowerShell gặp sự cố.
+Nguồn chính: PowerShell (CIM/WMI + registry + storage reliability) thông qua
+``collector.ps1``. Nguồn dự phòng: psutil / registry / platform (thông tin cơ bản)
+để ứng dụng vẫn hoạt động nếu PowerShell gặp sự cố.
+
+Phụ thuộc (v1.1.0): ``pip install PySide6 psutil reportlab pillow``
 """
 
 from __future__ import annotations
@@ -26,7 +28,11 @@ try:  # psutil là dependency chính thức nhưng vẫn cho phép thiếu để
 except Exception:  # pragma: no cover - chỉ xảy ra khi thiếu package
     psutil = None  # type: ignore
 
-APP_VERSION = "1.0.0"
+from . import APP_NAME, VERSION
+from .cpu_features import infer_boost_clock_mhz, infer_instruction_sets
+from .upgrade import recommend_upgrade
+
+APP_VERSION = VERSION
 IS_WINDOWS = sys.platform == "win32"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 
@@ -346,6 +352,11 @@ def _normalize_cpu(raw: dict[str, Any], raw_cpu: dict[str, Any]) -> dict[str, An
     processors = _to_int((raw.get("computer") or {}).get("number_of_processors"), 1) or 1
     virtualization = _to_bool(raw_cpu.get("virtualization_firmware_enabled"))
     slat = _to_bool(raw_cpu.get("second_level_address_translation_extensions"))
+    family_model = re.search(r"Family\s+(\d+)\s+Model\s+(\d+)", description or "", re.IGNORECASE)
+    family_code = _to_int(family_model.group(1), -1) if family_model else -1
+    model_code = _to_int(family_model.group(2), -1) if family_model else -1
+    instruction_sets = infer_instruction_sets(manufacturer, description, name)
+    boost_clock = infer_boost_clock_mhz(name, description)
     return {
         "name": name,
         "manufacturer": manufacturer,
@@ -358,6 +369,8 @@ def _normalize_cpu(raw: dict[str, Any], raw_cpu: dict[str, Any]) -> dict[str, An
         "threads": threads,
         "base_clock_mhz": max_clock or None,
         "max_clock_mhz": max_clock or None,
+        "boost_clock_mhz": boost_clock,
+        "boost_clock_estimated": boost_clock is not None,
         "current_clock_mhz": current_clock or None,
         "l2_cache_kb": l2 or None,
         "l3_cache_kb": l3 or None,
@@ -365,9 +378,12 @@ def _normalize_cpu(raw: dict[str, Any], raw_cpu: dict[str, Any]) -> dict[str, An
         "processors": processors,
         "virtualization": virtualization,
         "slat": slat,
+        "instruction_sets": instruction_sets,
         "processor_id": _clean(raw_cpu.get("processor_id")),
         "version": _clean(raw_cpu.get("version")),
         "family": raw_cpu.get("family"),
+        "family_code": family_code if family_code >= 0 else None,
+        "model_code": model_code if model_code >= 0 else None,
         "stepping": raw_cpu.get("stepping"),
         "revision": raw_cpu.get("revision"),
         "status": _clean(raw_cpu.get("status")),
@@ -391,6 +407,84 @@ def _infer_ram_type(smbios_code: int, legacy_code: int, part_number: str | None,
         if 1300 <= voltage_mv <= 1600:
             return "DDR3"
     return None
+
+
+def _detect_memory_channel(modules: list[dict[str, Any]]) -> tuple[str | None, str | None]:
+    """Suy luận cấu hình kênh bộ nhớ (Single/Dual/Triple/Quad-Channel) từ tên khe."""
+    if not modules:
+        return None, None
+    channels: dict[str, list[str]] = {}
+    for mod in modules:
+        slot = str(mod.get("slot") or "").strip().upper()
+        match = re.search(r"(?:DIMM|CHANNEL|CH)?[\s_\-]*([A-D])\s*[_\-\s]?\d", slot)
+        if not match:
+            match = re.search(r"([A-D])$", slot)
+        letter = match.group(1) if match else "?"
+        channels.setdefault(letter, []).append(str(mod.get("slot") or "?"))
+    known = [letter for letter in channels if letter != "?"]
+    if len(known) >= 2:
+        count = len(known)
+        label = {2: "Dual-Channel", 3: "Triple-Channel", 4: "Quad-Channel"}.get(count, f"{count}-Channel")
+        detail = "Các kênh: " + ", ".join(
+            f"{letter} ({', '.join(channels[letter])})" for letter in sorted(known)
+        )
+        return label, detail
+    if len(known) == 1 and len(modules) >= 2:
+        return "Single-Channel", f"Các thanh cùng nằm trên kênh {known[0]}: {', '.join(channels[known[0]])}"
+    # Không đọc được tên khe theo kênh: suy luận theo số thanh đang cắm.
+    count = len(modules)
+    if count >= 4:
+        return "Dual-Channel (2 thanh/kênh)", f"{count} thanh RAM đang cắm"
+    if count >= 2:
+        return "Dual-Channel (suy luận)", f"{count} thanh RAM đang cắm — tên khe không thể hiện rõ kênh"
+    return "Single-Channel", "Chỉ có 1 thanh RAM đang cắm"
+
+
+def _detect_xmp_status(modules: list[dict[str, Any]], ram_type: str | None) -> dict[str, Any]:
+    """Xác định trạng thái XMP/EXPO dựa trên tốc độ danh định (Speed) và tốc độ chạy thực tế."""
+    result: dict[str, Any] = {
+        "available": None,
+        "enabled": None,
+        "rated_mhz": None,
+        "configured_mhz": None,
+        "text": "Không có dữ liệu thanh RAM để xác định XMP/EXPO.",
+    }
+    if not modules:
+        return result
+    rated = [m.get("speed_mhz") for m in modules if m.get("speed_mhz")]
+    configured = [m.get("configured_speed_mhz") for m in modules if m.get("configured_speed_mhz")]
+    if not rated or not configured:
+        return result
+    max_rated = max(rated)
+    max_conf = max(configured)
+    result["rated_mhz"] = max_rated
+    result["configured_mhz"] = max_conf
+    if max_rated > max_conf:
+        result["available"] = True
+        result["enabled"] = False
+        result["text"] = (
+            f"Có hồ sơ XMP/EXPO (danh định {max_rated} MHz) nhưng đang chạy {max_conf} MHz "
+            "— chưa bật trong BIOS."
+        )
+        return result
+    # Tốc độ danh định bằng tốc độ đang chạy: xem có vượt mức JEDEC cơ bản không.
+    jedec_base = 3200 if (ram_type or "").startswith("DDR4") else (4800 if (ram_type or "").startswith("DDR5") else 0)
+    if jedec_base and max_conf > jedec_base:
+        result["available"] = True
+        result["enabled"] = True
+        result["text"] = (
+            f"Đang chạy {max_conf} MHz (cao hơn mức JEDEC cơ bản {jedec_base} MHz) "
+            "— nhiều khả năng XMP/EXPO đã được bật."
+        )
+    elif max_conf >= 3000 and (ram_type or "").startswith("DDR4"):
+        result["available"] = True
+        result["enabled"] = True
+        result["text"] = f"Đang chạy {max_conf} MHz — nhiều khả năng đã bật XMP/EXPO (hoặc profile JEDEC cao)."
+    else:
+        result["available"] = False
+        result["enabled"] = False
+        result["text"] = f"Chạy ở tốc độ JEDEC mặc định ({max_conf} MHz); không phát hiện hồ sơ XMP/EXPO."
+    return result
 
 
 def _normalize_memory(raw: dict[str, Any]) -> dict[str, Any]:
@@ -427,6 +521,7 @@ def _normalize_memory(raw: dict[str, Any]) -> dict[str, Any]:
             "capacity_gb": round(capacity / (1024 ** 3), 2),
             "manufacturer": _clean_vendor(item.get("manufacturer")),
             "part_number": part_number,
+            "serial_number": _clean(item.get("serial_number")),
             "speed_mhz": speed or None,
             "configured_speed_mhz": configured or None,
             "memory_type": mem_type,
@@ -482,6 +577,8 @@ def _normalize_memory(raw: dict[str, Any]) -> dict[str, Any]:
         ram_type = types[0]
     configured_speeds = [m["configured_speed_mhz"] for m in modules if m.get("configured_speed_mhz")]
     rated_speeds = [m["speed_mhz"] for m in modules if m.get("speed_mhz")]
+    channel_label, channel_detail = _detect_memory_channel(modules)
+    xmp_status = _detect_xmp_status(modules, ram_type)
 
     # Mức sử dụng RAM thực tế của hệ điều hành.
     usage: dict[str, Any] = {}
@@ -522,6 +619,11 @@ def _normalize_memory(raw: dict[str, Any]) -> dict[str, Any]:
         "ram_type": ram_type,
         "configured_speed_mhz": max(configured_speeds) if configured_speeds else None,
         "rated_speed_mhz": max(rated_speeds) if rated_speeds else None,
+        "channel": channel_label,
+        "channel_detail": channel_detail,
+        "xmp": xmp_status,
+        "cas_latency": None,
+        "cas_latency_note": "WMI/SMBIOS không cung cấp CAS Latency; cần đọc trực tiếp SPD để có giá trị chính xác.",
         "modules": modules,
         "usage": usage,
     }
@@ -671,6 +773,9 @@ def _normalize_gpus(raw: dict[str, Any]) -> list[dict[str, Any]]:
             "vendor_driver_version": None,
             "status": _clean(item.get("status")),
             "resolution": resolution,
+            "resolution_width": width if width > 0 else None,
+            "resolution_height": height if height > 0 else None,
+            "refresh_rate_hz": refresh if refresh > 0 else None,
             "video_processor": _clean(item.get("video_processor")),
             "pnp_device_id": pnp or None,
             "inf_filename": _clean(item.get("inf_filename")),
@@ -752,6 +857,47 @@ def _normalize_storage(raw: dict[str, Any]) -> dict[str, Any]:
         if spindle <= 0:
             spindle = None
 
+        # --- S.M.A.R.T / độ tin cậy (Get-StorageReliabilityCounter) ---
+        poh_raw = _to_float(pd.get("power_on_hours"), -1)
+        power_on_hours = int(poh_raw) if poh_raw >= 0 else None
+        temp_raw = _to_float(pd.get("temperature_c"), -1)
+        temperature_c = round(temp_raw, 1) if temp_raw > 0 else None
+        wear_raw = _to_float(pd.get("wear_percent"), -1)
+        wear_percent = max(0.0, min(100.0, wear_raw)) if wear_raw >= 0 else None
+        # Chỉ số Wear của Windows có ý nghĩa với SSD; HDD luôn trả 0 -> không dùng làm % Health.
+        if media_type != "SSD":
+            wear_percent = None
+        health_percent = round(max(0.0, 100.0 - wear_percent), 1) if wear_percent is not None else None
+        tbw_estimated_tb = None
+        if wear_percent is not None and size > 0 and media_type == "SSD":
+            # Ước tính: TBW danh định ~ 600 x dung lượng (TB) cho SSD tiêu dùng, nhân tỷ lệ đã ghi.
+            tbw_estimated_tb = round((size / (1024 ** 4)) * 600.0 * (wear_percent / 100.0), 1)
+        smart = {
+            "available": any(
+                value is not None
+                for value in (
+                    power_on_hours, temperature_c, wear_percent,
+                    _to_int(pd.get("start_stop_cycles"), -1) if pd.get("start_stop_cycles") is not None else None,
+                )
+            ),
+            "power_on_hours": power_on_hours,
+            "temperature_c": temperature_c,
+            "wear_percent": wear_percent,
+            "health_percent": health_percent,
+            "tbw_estimated_tb": tbw_estimated_tb,
+            "start_stop_cycles": _to_int(pd.get("start_stop_cycles"), -1) if pd.get("start_stop_cycles") is not None else None,
+            "load_unload_cycles": _to_int(pd.get("load_unload_cycles"), -1) if pd.get("load_unload_cycles") is not None else None,
+            "read_errors_total": _to_int(pd.get("read_errors_total"), -1) if pd.get("read_errors_total") is not None else None,
+            "read_errors_uncorrected": _to_int(pd.get("read_errors_uncorrected"), -1) if pd.get("read_errors_uncorrected") is not None else None,
+            "write_errors_total": _to_int(pd.get("write_errors_total"), -1) if pd.get("write_errors_total") is not None else None,
+            "write_errors_uncorrected": _to_int(pd.get("write_errors_uncorrected"), -1) if pd.get("write_errors_uncorrected") is not None else None,
+            "source": "Get-StorageReliabilityCounter",
+        }
+        for key in ("start_stop_cycles", "load_unload_cycles", "read_errors_total",
+                    "read_errors_uncorrected", "write_errors_total", "write_errors_uncorrected"):
+            if smart[key] is not None and smart[key] < 0:
+                smart[key] = None
+
         volumes: list[dict[str, Any]] = []
         for vol in _as_list(item.get("volumes")):
             if not isinstance(vol, dict):
@@ -789,8 +935,11 @@ def _normalize_storage(raw: dict[str, Any]) -> dict[str, Any]:
             "wmi_interface": wmi_interface,
             "health": health_raw,
             "health_label": health_label,
+            "serial_number": _clean(item.get("serial_number")) or _clean(pd.get("serial_number")),
             "firmware": _clean(pd.get("firmware_version")) or _clean(item.get("firmware_revision")),
             "spindle_speed_rpm": spindle,
+            "smart": smart,
+            "tbw_estimated_tb": tbw_estimated_tb,
             "pnp_device_id": pnp or None,
             "status_raw": _clean(item.get("status")),
             "partitions_reported": _to_int(item.get("partitions")) or None,
@@ -932,7 +1081,7 @@ def _normalize_mainboard(raw: dict[str, Any], now_local: datetime) -> dict[str, 
             bios_age_years = round(max(0.0, (now_local - bd).days / 365.25), 2)
         except ValueError:
             pass
-    return {
+    board = {
         "manufacturer": _clean_oem(bb.get("manufacturer")),
         "product": _clean_oem(bb.get("product")),
         "version": _clean_oem(bb.get("version")),
@@ -954,6 +1103,10 @@ def _normalize_mainboard(raw: dict[str, Any], now_local: datetime) -> dict[str, 
         "pc_system_type_code": comp.get("pc_system_type"),
         "domain": _clean(comp.get("domain")),
     }
+    upgrade = recommend_upgrade(board.get("product"), board.get("manufacturer"))
+    board["chipset"] = upgrade.get("chipset")
+    board["upgrade"] = upgrade
+    return board
 
 
 # ---------------------------------------------------------------------------
@@ -987,9 +1140,12 @@ def _fallback_cpu() -> dict[str, Any]:
             pass
     machine = platform.machine().lower()
     arch = "ARM64" if "arm64" in machine else ("x64 (64-bit)" if "64" in machine or sys.maxsize > 2**32 else "x86 (32-bit)")
+    cpu_name = _clean(name) or platform.processor() or "Không xác định"
+    vendor = "AMD" if vendor_ident and "amd" in str(vendor_ident).lower() else ("Intel" if vendor_ident and "intel" in str(vendor_ident).lower() else None)
+    boost = infer_boost_clock_mhz(cpu_name, _clean(ident))
     return {
-        "name": _clean(name) or platform.processor() or "Không xác định",
-        "manufacturer": "AMD" if vendor_ident and "amd" in str(vendor_ident).lower() else ("Intel" if vendor_ident and "intel" in str(vendor_ident).lower() else None),
+        "name": cpu_name,
+        "manufacturer": vendor,
         "manufacturer_raw": vendor_ident,
         "architecture": arch,
         "architecture_code": None,
@@ -999,6 +1155,8 @@ def _fallback_cpu() -> dict[str, Any]:
         "threads": threads,
         "base_clock_mhz": _to_int(mhz) or None,
         "max_clock_mhz": _to_int(mhz) or None,
+        "boost_clock_mhz": boost,
+        "boost_clock_estimated": boost is not None,
         "current_clock_mhz": _to_int(mhz) or None,
         "l2_cache_kb": None,
         "l3_cache_kb": None,
@@ -1006,9 +1164,12 @@ def _fallback_cpu() -> dict[str, Any]:
         "processors": 1,
         "virtualization": None,
         "slat": None,
+        "instruction_sets": infer_instruction_sets(vendor, _clean(ident), cpu_name),
         "processor_id": None,
         "version": _clean(ident),
         "family": None,
+        "family_code": None,
+        "model_code": None,
         "stepping": None,
         "revision": None,
         "status": None,
@@ -1125,9 +1286,14 @@ def collect_hardware_info(progress: ProgressCallback | None = None) -> dict[str,
     if not gpus and source == "powershell":
         warnings.append("Không đọc được thông tin card đồ họa từ WMI.")
     _emit(progress, 87, "Đang kiểm tra VRAM & driver card đồ họa...")
+    # Bổ sung khuyến nghị nâng cấp có cả GPU (ước tính công suất nguồn).
+    mainboard["upgrade"] = recommend_upgrade(
+        mainboard.get("product"), mainboard.get("manufacturer"), cpu=cpu, gpus=gpus
+    )
+    mainboard["chipset"] = mainboard["upgrade"].get("chipset")
 
     # --- Storage ---
-    _emit(progress, 91, "Đang kiểm tra ổ cứng & dung lượng phân vùng...")
+    _emit(progress, 90, "Đang đọc thông số S.M.A.R.T ổ cứng...")
     storage = _normalize_storage(raw)
     if not storage["disks"] and source == "powershell":
         warnings.append("Không đọc được danh sách ổ cứng vật lý từ WMI.")
@@ -1146,7 +1312,7 @@ def collect_hardware_info(progress: ProgressCallback | None = None) -> dict[str,
     elapsed = round(time.perf_counter() - started, 2)
     data: dict[str, Any] = {
         "meta": {
-            "app": "GetInfo",
+            "app": APP_NAME,
             "app_version": APP_VERSION,
             "source": source,
             "scanned_at": scanned_at,

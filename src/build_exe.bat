@@ -30,6 +30,8 @@ echo [GetInfo] Building GetInfo.exe with PyInstaller...
     --specpath "build" ^
     --icon "%CD%\assets\getinfo.ico" ^
     --add-data "%CD%\getinfo\collector.ps1;getinfo" ^
+    --collect-all reportlab ^
+    --hidden-import PIL._tkinter_finder ^
     main.py
 if errorlevel 1 goto :fail
 

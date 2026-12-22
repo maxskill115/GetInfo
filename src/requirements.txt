@@ -1,2 +1,6 @@
+# GetInfo v1.1.0 — thư viện phụ thuộc
+# Cài đặt: pip install PySide6 psutil reportlab pillow
 PySide6>=6.6
 psutil>=5.9
+reportlab>=4.0
+pillow>=10.0

@@ -142,6 +142,12 @@ _ICON_BODIES: dict[str, str] = {
     "windows": (
         '<path d="M3.5 5.5 10.5 4.5v7H3.5zM12 4.2l8.5-1.2v8.5H12zM3.5 12.5h7v7l-7-1zM12 12.5h8.5V21L12 19.8z"/>'
     ),
+    "download": '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+    "image": (
+        '<rect x="3" y="4" width="18" height="16" rx="2.5"/>'
+        '<circle cx="8.5" cy="9.5" r="1.6"/>'
+        '<path d="m4 17 5-5 4 4 3-3 4 4"/>'
+    ),
     "dot": '<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
 }
 
@@ -586,5 +592,40 @@ QToolTip {{
     border: 1px solid #2B4160;
     padding: 6px 8px;
     font-size: 9pt;
+}}
+QProgressBar {{
+    background-color: #132137;
+    border: 1px solid #263A56;
+    border-radius: 4px;
+    height: 6px;
+    text-align: center;
+    color: transparent;
+}}
+QProgressBar::chunk {{
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0E7490, stop:0.5 #22D3EE, stop:1 #67E8F9);
+    border-radius: 3px;
+}}
+QMenu {{
+    background-color: #132137;
+    border: 1px solid #2B4160;
+    border-radius: 8px;
+    padding: 6px;
+    color: #E2E8F0;
+}}
+QMenu::item {{
+    padding: 7px 22px 7px 12px;
+    border-radius: 6px;
+}}
+QMenu::item:selected {{
+    background-color: #1B3550;
+    color: #EAFBFF;
+}}
+QMenu::item:disabled {{
+    color: #607690;
+}}
+QMenu::separator {{
+    height: 1px;
+    background: #243753;
+    margin: 5px 8px;
 }}
 """

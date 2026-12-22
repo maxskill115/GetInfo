@@ -20,9 +20,9 @@ if not defined PY_CMD (
 )
 
 rem --- Install dependencies on first run ---
-%PY_CMD% -c "import PySide6, psutil" >nul 2>nul
+%PY_CMD% -c "import PySide6, psutil, reportlab, PIL" >nul 2>nul
 if errorlevel 1 (
-    echo [GetInfo] Installing required packages ^(PySide6, psutil^)...
+    echo [GetInfo] Installing required packages ^(PySide6, psutil, reportlab, pillow^)...
     %PY_CMD% -m pip install -r requirements.txt
     if errorlevel 1 (
         echo [GetInfo] Dependency installation failed.

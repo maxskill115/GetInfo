@@ -237,7 +237,29 @@ def storage_summary_line(data: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # Báo cáo văn bản
 # ---------------------------------------------------------------------------
-def format_report(data: dict[str, Any]) -> str:
+def _format_standard_report(data: dict[str, Any]) -> str:
+    """Báo cáo văn bản gọn nhẹ cho chế độ Cơ bản (Standard)."""
+    from .reporting import MODE_STANDARD, build_report_sections
+
+    meta = data.get("meta", {})
+    out: list[str] = [
+        "THÔNG TIN CẤU HÌNH MÁY TÍNH (CHẾ ĐỘ CƠ BẢN)",
+        f"Máy: {nz(meta.get('hostname'))}",
+        f"Người dùng: {nz(meta.get('username'))}",
+        f"Thời gian quét: {fmt_scan_time(meta.get('scanned_at'))}",
+        f"Ứng dụng: GetInfo {meta.get('app_version', '')}".rstrip(),
+    ]
+    for section in build_report_sections(data, MODE_STANDARD):
+        out.extend(["", SEPARATOR, section["title"].upper(), SEPARATOR])
+        for label, value in section["rows"]:
+            out.append(f"• {label}: {value}")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def format_report(data: dict[str, Any], mode: str = "pro") -> str:
+    """Báo cáo văn bản. ``mode='standard'`` chỉ gồm thông số tóm tắt; mặc định 'pro' đầy đủ."""
+    if str(mode).lower() == "standard":
+        return _format_standard_report(data)
     meta = data.get("meta", {})
     system = data.get("system", {})
     cpu = data.get("cpu", {})
@@ -273,6 +295,10 @@ def format_report(data: dict[str, Any]) -> str:
     add(f"• Xung nhịp cơ bản (WMI): {fmt_speed(cpu.get('base_clock_mhz'))}")
     add(f"• Xung nhịp tối đa (WMI): {fmt_speed(cpu.get('max_clock_mhz'))}")
     add(f"• Xung nhịp hiện tại: {fmt_speed(cpu.get('current_clock_mhz'))}")
+    if cpu.get("boost_clock_mhz"):
+        add(f"• Xung nhịp Boost (ước tính theo mã CPU): {fmt_ghz(cpu.get('boost_clock_mhz'))}")
+    if cpu.get("instruction_sets"):
+        add(f"• Tập lệnh hỗ trợ (suy luận): {', '.join(str(s) for s in cpu.get('instruction_sets'))}")
     caches = []
     if cpu.get("l2_cache_kb"):
         caches.append(f"L2 {fmt_cache(cpu.get('l2_cache_kb'))}")
@@ -306,6 +332,17 @@ def format_report(data: dict[str, Any]) -> str:
     sys_model = board.get("system_model")
     sys_name = join_nonempty([sys_mfg or "", sys_model or ""]) or "Máy tự lắp / OEM"
     add(f"• Hệ thống: {sys_name} • {nz(board.get('pc_system_type'))}")
+    upgrade = board.get("upgrade") or {}
+    if upgrade:
+        add(f"• Chipset: {nz(upgrade.get('chipset'))} • Nền tảng: {nz(upgrade.get('platform'))} • Socket: {nz(upgrade.get('socket'))}")
+        if upgrade.get("summary"):
+            add(f"• Khuyến nghị nâng cấp: {upgrade.get('summary')}")
+        for rec in upgrade.get("recommendations") or []:
+            add(f"  - Đề xuất: {rec.get('cpu')} — {rec.get('note')}")
+        if upgrade.get("avoid"):
+            add(f"  - Nên tránh: {'; '.join(upgrade.get('avoid'))}")
+        for warning in upgrade.get("warnings") or []:
+            add(f"  - Cảnh báo: {warning}")
 
     # --- RAM ---
     add("")
@@ -338,6 +375,12 @@ def format_report(data: dict[str, Any]) -> str:
     ecc = mem.get("ecc")
     ecc_text = "Không hỗ trợ (None)" if ecc == "None" else nz(ecc)
     add(f"• ECC: {ecc_text}")
+    if mem.get("channel"):
+        add(f"• Cấu hình kênh bộ nhớ: {mem.get('channel')}" + (f" — {mem.get('channel_detail')}" if mem.get("channel_detail") else ""))
+    xmp = mem.get("xmp") or {}
+    if xmp.get("text"):
+        add(f"• XMP / EXPO: {xmp.get('text')}")
+    add(f"• CAS Latency: {mem.get('cas_latency') if mem.get('cas_latency') else 'Không đọc được qua WMI/SMBIOS'}")
     modules = mem.get("modules", [])
     if modules:
         for mod in modules:
@@ -351,8 +394,9 @@ def format_report(data: dict[str, Any]) -> str:
             extra = [typ, form]
             if mod.get("voltage_v"):
                 extra.append(f"{mod.get('voltage_v'):.2f} V")
+            serial = f" | SN {mod.get('serial_number')}" if mod.get("serial_number") else ""
             add(
-                f"• Khe {mod.get('slot')}: {fmt_mem(mod.get('capacity_bytes'))} | {mfg} | {part} | "
+                f"• Khe {mod.get('slot')}: {fmt_mem(mod.get('capacity_bytes'))} | {mfg} | {part}{serial} | "
                 f"{speed_text} | {' | '.join(extra)}"
             )
     else:
@@ -381,6 +425,8 @@ def format_report(data: dict[str, Any]) -> str:
             status_bits.append(f"Trạng thái: {gpu.get('status')}")
         if gpu.get("resolution"):
             status_bits.append(f"Độ phân giải hiện tại: {gpu.get('resolution')}")
+        if gpu.get("refresh_rate_hz"):
+            status_bits.append(f"Tần số quét: {gpu.get('refresh_rate_hz')} Hz")
         if status_bits:
             add(f"  - {' • '.join(status_bits)}")
         if gpu.get("pnp_device_id"):
@@ -421,6 +467,21 @@ def format_report(data: dict[str, Any]) -> str:
         if disk.get("health_label"):
             meta_bits.append(f"Sức khỏe: {disk.get('health_label')}")
         add("  - " + " • ".join(meta_bits))
+        if disk.get("serial_number"):
+            add(f"  - Serial: {disk.get('serial_number')}")
+        smart = disk.get("smart") or {}
+        if smart.get("available"):
+            poh = smart.get("power_on_hours")
+            tbw = smart.get("tbw_estimated_tb")
+            health_pct = smart.get("health_percent")
+            temp = smart.get("temperature_c")
+            smart_bits = [
+                f"Power-On Hours: {poh} giờ" if poh is not None else "Power-On Hours: Không xác định",
+                f"TBW ước tính: ~{tbw} TB" if tbw is not None else "TBW: Không xác định",
+                f"Health: {health_pct}%" if health_pct is not None else "Health: Không xác định",
+                f"Nhiệt độ: {temp:.0f} °C" if temp else "Nhiệt độ: Không xác định",
+            ]
+            add("  - S.M.A.R.T: " + " • ".join(smart_bits))
         if disk.get("volumes"):
             for vol in disk.get("volumes", []):
                 label = f" [{vol.get('label')}]" if vol.get("label") else ""

@@ -7,6 +7,7 @@ from typing import Any
 from PySide6.QtCore import (
     QEasingCurve,
     QPoint,
+    Property,
     QPropertyAnimation,
     QRectF,
     QSize,
@@ -549,6 +550,127 @@ class HeroArt(QWidget):
         painter.drawEllipse(QRectF(s * 0.08, s * 0.70, 5, 5))
         painter.setBrush(QColor(255, 255, 255, 110))
         painter.drawEllipse(QRectF(s * 0.74, s * 0.80, 4, 4))
+        painter.end()
+
+
+# ---------------------------------------------------------------------------
+# Toggle Switch Standard / Pro (đặt trên header cạnh nút Quét lại)
+# ---------------------------------------------------------------------------
+class ModeToggle(QWidget):
+    """Nút gạt 2 chế độ: Standard (Cơ bản) ↔ Pro (Chuyên sâu).
+
+    Signal ``toggled(bool)`` phát ra True khi chuyển sang Pro.
+    """
+
+    toggled = Signal(bool)
+
+    WIDTH = 150
+    HEIGHT = 40
+
+    def __init__(self, checked: bool = True, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._checked = bool(checked)
+        self._offset = 1.0 if self._checked else 0.0
+        self.setObjectName("modeToggle")
+        self.setFixedSize(self.WIDTH, self.HEIGHT)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setToolTip(
+            "Chuyển chế độ hiển thị:\n"
+            "• Standard — thông số cơ bản, gọn nhẹ\n"
+            "• Pro — toàn bộ chỉ số kỹ thuật chuyên sâu\n"
+            "Báo cáo xuất ra luôn khớp với chế độ đang chọn."
+        )
+        self.setAccessibleName("Chuyển chế độ Standard / Pro")
+        self._animation = QPropertyAnimation(self, b"offset", self)
+        self._animation.setDuration(150)
+        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    # -- property animation ------------------------------------------------
+    def _get_offset(self) -> float:
+        return self._offset
+
+    def _set_offset(self, value: float) -> None:
+        self._offset = float(value)
+        self.update()
+
+    offset = Property(float, _get_offset, _set_offset)
+
+    # -- API ---------------------------------------------------------------
+    def is_pro(self) -> bool:
+        return self._checked
+
+    def set_pro(self, pro: bool, *, animate: bool = True, emit: bool = False) -> None:
+        pro = bool(pro)
+        if pro == self._checked:
+            return
+        self._checked = pro
+        target = 1.0 if pro else 0.0
+        self._animation.stop()
+        if animate and self.isVisible():
+            self._animation.setStartValue(self._offset)
+            self._animation.setEndValue(target)
+            self._animation.start()
+        else:
+            self._set_offset(target)
+        self.update()
+        if emit:
+            self.toggled.emit(pro)
+
+    def toggle(self) -> None:
+        self.set_pro(not self._checked, emit=True)
+
+    # -- events ------------------------------------------------------------
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.toggle()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.toggle()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        w = float(self.width())
+        h = float(self.height())
+
+        # Nền bo góc + viền
+        bg = QColor("#0F2A3C") if self._checked else QColor("#132137")
+        border = QColor("#1F6F8B") if self._checked else QColor("#263A56")
+        if self.hasFocus():
+            border = QColor(ACCENT)
+        painter.setPen(QPen(border, 1.2))
+        painter.setBrush(bg)
+        painter.drawRoundedRect(QRectF(0.8, 0.8, w - 1.6, h - 1.6), 10, 10)
+
+        # Rãnh switch
+        track_x, track_y, track_w, track_h = 10.0, (h - 22.0) / 2.0, 40.0, 22.0
+        track_color = QColor("#0E7490") if self._checked else QColor("#2A3B55")
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(track_color)
+        painter.drawRoundedRect(QRectF(track_x, track_y, track_w, track_h), track_h / 2.0, track_h / 2.0)
+
+        # Nút gạt
+        knob_d = 16.0
+        knob_x = track_x + 3.0 + self._offset * (track_w - knob_d - 6.0)
+        knob_y = track_y + (track_h - knob_d) / 2.0
+        painter.setBrush(QColor("#F8FAFC"))
+        painter.drawEllipse(QRectF(knob_x, knob_y, knob_d, knob_d))
+
+        # Nhãn chế độ
+        font = QFont("Segoe UI", 9)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#A5F3FC") if self._checked else QColor("#C7D7EA"))
+        text = "PRO MODE" if self._checked else "STANDARD"
+        painter.drawText(QRectF(56, 0, w - 60, h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
         painter.end()
 
 

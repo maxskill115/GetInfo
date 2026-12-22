@@ -38,6 +38,7 @@ from .formatter import (
     system_disk,
     system_volume,
 )
+from .reporting import MODE_PRO, MODE_STANDARD
 from .theme import usage_color
 from .widgets import (
     Badge,
@@ -88,15 +89,31 @@ class BasePage(QScrollArea):
         self.body.setContentsMargins(0, 2, 10, 20)
         self.body.setSpacing(16)
         self._data: dict[str, Any] | None = None
+        self._mode: str = MODE_PRO
 
-    def update_data(self, data: dict[str, Any]) -> None:
+    def update_data(self, data: dict[str, Any], mode: str | None = None) -> None:
         self._data = data
+        if mode in (MODE_STANDARD, MODE_PRO):
+            self._mode = mode
+        self._rebuild()
+
+    def set_mode(self, mode: str) -> None:
+        """Đổi chế độ hiển thị và dựng lại nội dung ngay lập tức."""
+        if mode not in (MODE_STANDARD, MODE_PRO) or mode == self._mode:
+            return
+        self._mode = mode
+        if self._data is not None:
+            self._rebuild()
+
+    def _rebuild(self) -> None:
+        if self._data is None:
+            return
         _clear_layout(self.body)
-        self._build(data)
+        self._build(self._data, self._mode)
         self.body.addStretch(1)
         self.verticalScrollBar().setValue(0)
 
-    def _build(self, data: dict[str, Any]) -> None:  # pragma: no cover - abstract
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:  # pragma: no cover - abstract
         raise NotImplementedError
 
 
@@ -195,13 +212,68 @@ def _module_speed_text(module: dict[str, Any]) -> tuple[str, str]:
     return running, rated
 
 
+def _virt_text(value: Any) -> str:
+    if value is True:
+        return "Đã bật trong Firmware (Virtualization Enabled)"
+    if value is False:
+        return "Chưa bật trong Firmware"
+    return UNKNOWN
+
+
+def _boost_text(cpu: dict[str, Any]) -> str:
+    boost = cpu.get("boost_clock_mhz")
+    if not boost:
+        return UNKNOWN
+    return f"{fmt_ghz(boost)} (ước tính theo mã CPU)"
+
+
+def _fmt_poh(hours: Any) -> str:
+    if hours is None:
+        return UNKNOWN
+    try:
+        value = int(hours)
+    except (TypeError, ValueError):
+        return UNKNOWN
+    return f"{value:,} giờ (~{value // 24:,} ngày)".replace(",", ".")
+
+
+def _fmt_temp(temp: Any) -> str:
+    if temp is None:
+        return UNKNOWN
+    try:
+        value = float(temp)
+    except (TypeError, ValueError):
+        return UNKNOWN
+    return f"{value:.0f} °C" if value > 0 else UNKNOWN
+
+
+def _fmt_health_pct(smart: dict[str, Any], fallback_label: str | None) -> str:
+    pct = smart.get("health_percent")
+    if pct is not None:
+        try:
+            return f"{float(pct):.1f}%"
+        except (TypeError, ValueError):
+            pass
+    if fallback_label:
+        return f"{fallback_label} (không có % Health từ SMART)"
+    return UNKNOWN
+
+
+def _standard_card(title: str, icon_name: str, tone: str, fields: list[dict[str, Any]], badges: list[QWidget] | None = None) -> Card:
+    card = Card(margins=(22, 20, 22, 22), spacing=14)
+    card.vbox.addWidget(card_header(icon_name, tone, title, badges))
+    card.vbox.addWidget(Divider())
+    card.vbox.addWidget(build_fields_grid(fields, columns=2))
+    return card
+
+
 # ===========================================================================
 # TỔNG QUAN
 # ===========================================================================
 class OverviewPage(BasePage):
     navigate = Signal(str)
 
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         meta = data.get("meta", {})
         system = data.get("system", {})
         cpu = data.get("cpu", {})
@@ -414,8 +486,20 @@ class OverviewPage(BasePage):
 # CPU
 # ===========================================================================
 class CpuPage(BasePage):
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         cpu = data.get("cpu", {})
+        if mode == MODE_STANDARD:
+            card = _standard_card(
+                nz(cpu.get("name")), "cpu", "cyan",
+                [
+                    {"label": "Tên model", "value": nz(cpu.get("name")), "span": 2},
+                    {"label": "Nhân / Luồng", "value": f"{nz(cpu.get('cores'))} nhân / {nz(cpu.get('threads'))} luồng"},
+                    {"label": "Xung nhịp hiện tại", "value": fmt_speed(cpu.get("current_clock_mhz"))},
+                ],
+            )
+            self.body.addWidget(card)
+            return
+
         self.body.addWidget(_tiles_row([
             dict(icon_name="cpu", tone="cyan", label="Nhân vật lý", value=nz(cpu.get("cores")), sub="Cores"),
             dict(icon_name="layers", tone="violet", label="Luồng xử lý", value=nz(cpu.get("threads")), sub="Threads"),
@@ -442,6 +526,7 @@ class CpuPage(BasePage):
         card.vbox.addWidget(card_header("cpu", "cyan", nz(cpu.get("name")), badges))
         card.vbox.addWidget(Divider())
 
+        instruction_sets = cpu.get("instruction_sets") or []
         fields = [
             {"label": "Tên đầy đủ", "value": nz(cpu.get("name")), "span": 2},
             {"label": "Hãng sản xuất", "value": cpu.get("manufacturer")},
@@ -453,12 +538,17 @@ class CpuPage(BasePage):
             },
             {"label": "Socket", "value": cpu.get("socket")},
             {"label": "Xung nhịp cơ bản (WMI)", "value": fmt_speed(cpu.get("base_clock_mhz"))},
-            {"label": "Xung nhịp tối đa (WMI)", "value": fmt_speed(cpu.get("max_clock_mhz"))},
+            {"label": "Xung nhịp Boost", "value": _boost_text(cpu)},
             {"label": "Xung nhịp hiện tại", "value": fmt_speed(cpu.get("current_clock_mhz"))},
             {"label": "Bộ nhớ đệm L2", "value": fmt_cache(cpu.get("l2_cache_kb"))},
             {"label": "Bộ nhớ đệm L3", "value": fmt_cache(cpu.get("l3_cache_kb"))},
             {"label": "Số CPU vật lý", "value": cpu.get("processors")},
-            {"label": "Ảo hóa (VT-x / AMD-V)", "value": fmt_bool(cpu.get("virtualization"))},
+            {
+                "label": "Tập lệnh hỗ trợ",
+                "value": (", ".join(str(s) for s in instruction_sets) + " (suy luận theo dòng CPU)") if instruction_sets else UNKNOWN,
+                "span": 2,
+            },
+            {"label": "Ảo hóa phần cứng (Firmware)", "value": _virt_text(cpu.get("virtualization"))},
             {"label": "SLAT", "value": fmt_bool(cpu.get("slat"))},
             {"label": "Processor ID", "value": cpu.get("processor_id"), "mono": True},
             {"label": "Phiên bản", "value": cpu.get("version")},
@@ -468,8 +558,8 @@ class CpuPage(BasePage):
 
         self.body.addWidget(InfoBanner(
             "Về xung nhịp: WMI chỉ công bố xung nhịp danh định/tối đa (MaxClockSpeed) và xung nhịp hiện tại. "
-            "Xung nhịp Boost thực tế có thể cao hơn tùy vào CPU, tản nhiệt và tải xử lý; Windows không cung cấp "
-            "một trường Boost cố định qua WMI."
+            "Xung nhịp Boost và tập lệnh hỗ trợ được ước tính/suy luận từ mã CPU; giá trị thực tế có thể cao hơn "
+            "tùy CPU, tản nhiệt và tải xử lý."
         ))
 
 
@@ -477,10 +567,21 @@ class CpuPage(BasePage):
 # MAINBOARD & BIOS
 # ===========================================================================
 class MainboardPage(BasePage):
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         board = data.get("mainboard", {})
         system = data.get("system", {})
         meta = data.get("meta", {})
+
+        if mode == MODE_STANDARD:
+            card = _standard_card(
+                nz(board.get("product")), "board", "blue",
+                [
+                    {"label": "Hãng sản xuất", "value": board.get("manufacturer")},
+                    {"label": "Model sản phẩm", "value": board.get("product")},
+                ],
+            )
+            self.body.addWidget(card)
+            return
 
         # --- Bo mạch chủ ---
         board_card = Card(margins=(22, 20, 22, 22), spacing=14)
@@ -532,7 +633,8 @@ class MainboardPage(BasePage):
         bios_card.vbox.addWidget(Divider())
         bios_fields = [
             {"label": "Phiên bản BIOS", "value": board.get("bios_version")},
-            {"label": "Ngày phát hành BIOS", "value": fmt_date(board.get("bios_date")) if board.get("bios_date") else None},
+            {"label": "Ngày phát hành BIOS (YYYY-MM-DD)", "value": board.get("bios_date")},
+            {"label": "Ngày phát hành (định dạng VN)", "value": fmt_date(board.get("bios_date")) if board.get("bios_date") else None},
             {"label": "Hãng BIOS", "value": board.get("bios_vendor")},
             {"label": "Phiên bản SMBIOS", "value": board.get("smbios_version")},
             {"label": "Tên BIOS", "value": board.get("bios_name")},
@@ -541,6 +643,11 @@ class MainboardPage(BasePage):
         bios_card.vbox.addWidget(build_fields_grid(bios_fields, columns=2))
         self.body.addWidget(bios_card)
 
+        # --- Khuyến nghị nâng cấp (Upgrade Recommendation) ---
+        upgrade = board.get("upgrade") or {}
+        if upgrade:
+            self.body.addWidget(self._upgrade_card(upgrade))
+
         if board.get("bios_date") and board.get("bios_age_text"):
             self.body.addWidget(InfoBanner(
                 f"BIOS hiện tại được phát hành ngày {fmt_date(board.get('bios_date'))}, cách đây {age_text}. "
@@ -548,18 +655,82 @@ class MainboardPage(BasePage):
                 "mới nhất trên trang chủ hãng bo mạch chủ trước khi cập nhật."
             ))
 
+    def _upgrade_card(self, upgrade: dict[str, Any]) -> Card:
+        card = Card(margins=(22, 20, 22, 22), spacing=14)
+        badges: list[QWidget] = []
+        if upgrade.get("chipset"):
+            badges.append(Badge(upgrade.get("chipset"), "violet"))
+        if upgrade.get("socket"):
+            badges.append(Badge(f"Socket {upgrade.get('socket')}", "accent"))
+        card.vbox.addWidget(card_header("zap", "amber", "Khuyến nghị nâng cấp (Upgrade Recommendation)", badges))
+        card.vbox.addWidget(Divider())
+
+        if not upgrade.get("detected"):
+            card.vbox.addWidget(InfoBanner(nz(upgrade.get("summary")), "warning"))
+            return card
+
+        fields: list[dict[str, Any]] = [
+            {"label": "Chipset", "value": upgrade.get("chipset")},
+            {"label": "Nền tảng / Socket", "value": f"{nz(upgrade.get('platform'))} • Socket {nz(upgrade.get('socket'))}"},
+            {"label": "Nhận định", "value": upgrade.get("summary"), "span": 2},
+        ]
+        card.vbox.addWidget(build_fields_grid(fields, columns=2))
+
+        recommendations = upgrade.get("recommendations") or []
+        if recommendations:
+            card.vbox.addWidget(make_label("CPU ĐỀ XUẤT NÂNG CẤP", "fieldLabel"))
+            for idx, rec in enumerate(recommendations, start=1):
+                row = QWidget()
+                row_layout = QHBoxLayout(row)
+                row_layout.setContentsMargins(0, 0, 0, 0)
+                row_layout.setSpacing(10)
+                row_layout.addWidget(Badge(f"#{idx}", "green"), 0, Qt.AlignmentFlag.AlignTop)
+                col = QVBoxLayout()
+                col.setContentsMargins(0, 0, 0, 0)
+                col.setSpacing(2)
+                col.addWidget(make_label(str(rec.get("cpu") or ""), "cardTitle", wrap=True))
+                col.addWidget(make_label(str(rec.get("note") or ""), "cardSubtitle", wrap=True))
+                row_layout.addLayout(col, 1)
+                card.vbox.addWidget(row)
+
+        if upgrade.get("avoid"):
+            card.vbox.addWidget(InfoBanner(
+                "Nên tránh (VRM/nguồn có thể không đáp ứng): " + "; ".join(upgrade.get("avoid") or []),
+                "warning",
+            ))
+        for warning in upgrade.get("warnings") or []:
+            card.vbox.addWidget(InfoBanner(str(warning), "warning"))
+        if upgrade.get("psu_recommended_w"):
+            card.vbox.addWidget(InfoBanner(
+                f"Công suất nguồn (PSU) khuyến nghị cho cấu hình hiện tại: ≥ {upgrade.get('psu_recommended_w')} W. "
+                "Đây là ước tính tham khảo theo GPU rời đang lắp; nguồn lâu năm nên chọn công suất cao hơn 10–20%."
+            ))
+        return card
+
 
 # ===========================================================================
 # RAM
 # ===========================================================================
 class RamPage(BasePage):
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         mem = data.get("memory", {})
         usage = mem.get("usage") or {}
         modules = mem.get("modules", [])
         slots_total = mem.get("slots_total")
         slots_used = mem.get("slots_used", len(modules))
         slots_free = max(0, (slots_total or slots_used) - slots_used)
+
+        if mode == MODE_STANDARD:
+            slots_value = f"{slots_used}/{slots_total}" if slots_total else str(slots_used)
+            self.body.addWidget(_tiles_row([
+                dict(icon_name="ram", tone="violet", label="Tổng dung lượng", value=fmt_mem(mem.get("total_bytes")), sub="GB"),
+                dict(icon_name="layers", tone="cyan", label="Khe cắm", value=slots_value, sub="slots đang dùng / tổng số khe"),
+                dict(
+                    icon_name="zap", tone="amber", label="Tốc độ Bus đang chạy",
+                    value=fmt_speed(mem.get("configured_speed_mhz")), sub="ConfiguredClockSpeed",
+                ),
+            ]))
+            return
 
         speed_sub = None
         if mem.get("rated_speed_mhz"):
@@ -606,6 +777,31 @@ class RamPage(BasePage):
             )
             usage_card.vbox.addWidget(_usage_block("Mức sử dụng RAM hiện tại của hệ điều hành", usage_text, usage.get("percent", 0)))
             self.body.addWidget(usage_card)
+
+        # --- Kênh bộ nhớ, XMP/EXPO, CAS Latency ---
+        xmp = mem.get("xmp") or {}
+        ecc = mem.get("ecc")
+        ecc_text = "Không hỗ trợ (None)" if ecc == "None" else nz(ecc)
+        channel_card = Card(margins=(20, 16, 20, 18), spacing=12)
+        channel_card.vbox.addWidget(card_header("layers", "violet", "Cấu hình kênh bộ nhớ & hồ sơ XMP / EXPO"))
+        channel_card.vbox.addWidget(Divider())
+        channel_fields = [
+            {"label": "Cấu hình kênh", "value": mem.get("channel"), "span": 2},
+            {"label": "Chi tiết kênh", "value": mem.get("channel_detail"), "span": 2},
+            {
+                "label": "Bus thiết kế / danh định (Speed)",
+                "value": fmt_speed(mem.get("rated_speed_mhz")),
+            },
+            {
+                "label": "Bus thực tế đang chạy (ConfiguredClockSpeed)",
+                "value": fmt_speed(mem.get("configured_speed_mhz")),
+            },
+            {"label": "CAS Latency", "value": "Không đọc được qua WMI/SMBIOS (cần đọc SPD trực tiếp)"},
+            {"label": "ECC", "value": ecc_text},
+            {"label": "Trạng thái XMP / EXPO", "value": xmp.get("text"), "span": 2},
+        ]
+        channel_card.vbox.addWidget(build_fields_grid(channel_fields, columns=2))
+        self.body.addWidget(channel_card)
 
         # --- Chi tiết khe ---
         right_widget = Badge(
@@ -682,9 +878,10 @@ class RamPage(BasePage):
         fields = [
             {"label": "Hãng sản xuất", "value": mod.get("manufacturer")},
             {"label": "Part Number", "value": mod.get("part_number"), "mono": True},
+            {"label": "Serial Number", "value": mod.get("serial_number"), "mono": True},
+            {"label": "Dung lượng", "value": fmt_mem(mod.get("capacity_bytes"))},
             {"label": "Tốc độ đang chạy", "value": running},
             {"label": "Tốc độ danh định", "value": rated},
-            {"label": "Dung lượng", "value": fmt_mem(mod.get("capacity_bytes"))},
             {"label": "Định dạng", "value": mod.get("form_factor_label")},
             {"label": "Điện áp", "value": f"{book:.2f} V" if book else None},
             {"label": "Độ rộng bus", "value": f"{width}-bit" if width else None},
@@ -720,7 +917,7 @@ class RamPage(BasePage):
 # GPU
 # ===========================================================================
 class GpuPage(BasePage):
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         gpus = data.get("gpus", [])
         if not gpus:
             self.body.addWidget(_empty_state(
@@ -728,6 +925,22 @@ class GpuPage(BasePage):
                 "WMI không trả về card đồ họa nào (Win32_VideoController). "
                 "Hãy thử quét lại với quyền Administrator hoặc kiểm tra driver đồ họa.",
             ))
+            return
+
+        if mode == MODE_STANDARD:
+            self.body.addWidget(section_header(
+                "Card đồ họa",
+                "Tên card đồ họa và dung lượng VRAM",
+                Badge(f"{len(gpus)} card", "accent"),
+            ))
+            for gpu in gpus:
+                self.body.addWidget(_standard_card(
+                    nz(gpu.get("name")), "gpu", _gpu_tone(gpu),
+                    [
+                        {"label": "Tên card đồ họa", "value": gpu.get("name"), "span": 2},
+                        {"label": "Dung lượng VRAM", "value": _gpu_vram_text(gpu)},
+                    ],
+                ))
             return
 
         right_widget = Badge(f"{len(gpus)} card", "accent")
@@ -790,6 +1003,7 @@ class GpuPage(BasePage):
             {"label": "Ngày phát hành driver", "value": fmt_date(gpu.get("driver_date")) if gpu.get("driver_date") else None},
             {"label": "Trạng thái", "value": gpu.get("status")},
             {"label": "Độ phân giải hiện tại", "value": gpu.get("resolution")},
+            {"label": "Tần số quét", "value": f"{gpu.get('refresh_rate_hz')} Hz" if gpu.get("refresh_rate_hz") else None},
             {"label": "Bộ xử lý đồ họa", "value": gpu.get("video_processor"), "span": 2},
             {"label": "PNP Device ID", "value": gpu.get("pnp_device_id"), "mono": True, "span": 2},
         ])
@@ -812,7 +1026,7 @@ class GpuPage(BasePage):
 # LƯU TRỮ
 # ===========================================================================
 class StoragePage(BasePage):
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         st = data.get("storage", {})
         os_info = data.get("os", {})
         disks = st.get("disks", [])
@@ -822,6 +1036,26 @@ class StoragePage(BasePage):
             sys_drive += ":"
 
         volumes = all_volumes(data)
+        if mode == MODE_STANDARD:
+            if not volumes:
+                self.body.addWidget(_empty_state(
+                    "storage", "slate", "Không tìm thấy phân vùng ổ đĩa",
+                    "WMI không trả về phân vùng ổ đĩa nào có ký tự ổ đĩa. Hãy thử quét lại với quyền Administrator.",
+                ))
+                return
+            self.body.addWidget(section_header(
+                "Phân vùng ổ đĩa",
+                "Danh sách phân vùng, tổng dung lượng, dung lượng còn trống và % đã dùng",
+                Badge(f"{len(volumes)} phân vùng", "amber"),
+            ))
+            card = Card(margins=(20, 18, 20, 20), spacing=14)
+            for index, vol in enumerate(volumes):
+                if index:
+                    card.vbox.addWidget(Divider())
+                card.vbox.addWidget(self._volume_block(vol, vol.get("letter") == sys_drive))
+            self.body.addWidget(card)
+            return
+
         vol_total = st.get("volumes_total_bytes", 0)
         vol_used = st.get("volumes_used_bytes", 0)
         vol_free = st.get("volumes_free_bytes", 0)
@@ -926,15 +1160,41 @@ class StoragePage(BasePage):
         partitions_value = disk.get("partitions_reported")
         if partitions_value is None:
             partitions_value = len(disk.get("volumes", [])) or None
+        smart = disk.get("smart") or {}
         fields = [
             {"label": "Dung lượng", "value": fmt_bytes_auto(disk.get("size_bytes"))},
             {"label": "Loại ổ", "value": media_text},
             {"label": "Chuẩn giao tiếp", "value": disk.get("interface_label")},
             {"label": "Sức khỏe", "value": health},
+            {"label": "Serial Number", "value": disk.get("serial_number"), "mono": True},
             {"label": "Firmware", "value": disk.get("firmware"), "mono": True},
             {"label": "Số phân vùng", "value": partitions_value},
+            {"label": "Power-On Hours", "value": _fmt_poh(smart.get("power_on_hours"))},
+            {"label": "Nhiệt độ hiện tại", "value": _fmt_temp(smart.get("temperature_c"))},
         ]
         card.vbox.addWidget(build_fields_grid(fields, columns=3))
+
+        if smart.get("available"):
+            card.vbox.addWidget(Divider())
+            card.vbox.addWidget(make_label("S.M.A.R.T / ĐỘ TIN CẬY Ổ CỨNG", "fieldLabel"))
+            tbw = smart.get("tbw_estimated_tb")
+            smart_fields = [
+                {"label": "% Health Status", "value": _fmt_health_pct(smart, disk.get("health_label"))},
+                {"label": "TBW ước tính (đã ghi)", "value": f"~{tbw:.1f} TB" if tbw is not None else UNKNOWN},
+                {"label": "Power-On Hours", "value": _fmt_poh(smart.get("power_on_hours"))},
+                {"label": "Nhiệt độ", "value": _fmt_temp(smart.get("temperature_c"))},
+                {"label": "Wear (mức mòn)", "value": f"{smart.get('wear_percent'):.1f}%" if smart.get("wear_percent") is not None else UNKNOWN},
+                {"label": "Start/Stop Cycles", "value": smart.get("start_stop_cycles")},
+                {"label": "Load/Unload Cycles", "value": smart.get("load_unload_cycles")},
+                {"label": "Lỗi đọc/ghi chưa sửa", "value": f"{smart.get('read_errors_uncorrected') if smart.get('read_errors_uncorrected') is not None else UNKNOWN} / {smart.get('write_errors_uncorrected') if smart.get('write_errors_uncorrected') is not None else UNKNOWN}"},
+            ]
+            card.vbox.addWidget(build_fields_grid(smart_fields, columns=4))
+        else:
+            card.vbox.addWidget(InfoBanner(
+                "Không đọc được dữ liệu S.M.A.R.T (Power-On Hours, TBW, nhiệt độ, % Health) cho ổ này. "
+                "Hãy thử chạy ứng dụng với quyền Administrator.",
+                "warning",
+            ))
 
         volumes = disk.get("volumes", [])
         if volumes:
@@ -997,9 +1257,21 @@ class StoragePage(BasePage):
 # HỆ ĐIỀU HÀNH
 # ===========================================================================
 class OsPage(BasePage):
-    def _build(self, data: dict[str, Any]) -> None:
+    def _build(self, data: dict[str, Any], mode: str = MODE_PRO) -> None:
         os_info = data.get("os", {})
         meta = data.get("meta", {})
+
+        if mode == MODE_STANDARD:
+            card = _standard_card(
+                os_full_name(os_info), "os", "cyan",
+                [
+                    {"label": "Phiên bản Windows", "value": os_full_name(os_info), "span": 2},
+                    {"label": "Build number", "value": os_info.get("build_full")},
+                    {"label": "Kiến trúc", "value": os_info.get("architecture")},
+                ],
+            )
+            self.body.addWidget(card)
+            return
 
         # --- Hero ---
         hero = QFrame()

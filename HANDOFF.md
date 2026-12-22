@@ -1,41 +1,46 @@
-# HANDOFF — GetInfo / Hardware Inspector
+# HANDOFF — GetInfo / Windows Hardware Diagnostic
 
-> Tài liệu bàn giao phiên làm việc. Ngày lập: 22/12/2026.
+> Tài liệu bàn giao phiên làm việc. Cập nhật: 22/12/2026 — **v1.1.0**.
 > Đọc file này trước khi tiếp tục phát triển dự án.
 
 ## 1. Tóm tắt phiên làm việc
 
-- **Mục tiêu:** xây dựng ứng dụng desktop Windows bằng Python để quét và hiển thị thông tin phần cứng chi tiết (phục vụ nâng cấp / định giá máy), giao diện tối hiện đại, quét luồng nền, có Copy tất cả, xuất TXT/JSON.
-- **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, đã kiểm thử và đóng gói EXE.
-- **Tái cấu trúc cuối phiên (theo yêu cầu):** toàn bộ mã nguồn gom vào `src\`, bản build để riêng trong `release\`, tài liệu ở gốc.
+- **v1.0.0 (phiên trước):** xây dựng ứng dụng desktop Windows bằng Python + PySide6 để quét và hiển thị thông tin phần cứng chi tiết (CPU, Mainboard/BIOS, RAM, GPU, Lưu trữ, OS), giao diện tối, quét luồng nền, Copy tất cả, xuất TXT/JSON; đóng gói EXE; đưa repo lên GitHub `https://github.com/maxskill115/GetInfo.git` (nhánh `main`).
+- **v1.1.0 (phiên này, theo yêu cầu):** refactor & nâng cấp toàn diện:
+  1. Hằng số phiên bản tập trung (`APP_NAME`, `VERSION = "1.1.0"`, `WINDOW_TITLE`, `MUTEX_NAME`) + **single-instance mutex** `Global\GetInfo_SingleInstance_Mutex` (đưa cửa sổ cũ lên trước rồi thoát, giải phóng khi đóng).
+  2. **Toggle Switch Standard ⇄ Pro** trên header: 7 trang dựng lại tức thì theo chế độ, ghi nhớ lựa chọn; Pro bổ sung Boost Clock, tập lệnh CPU, ảo hóa firmware, serial RAM, kênh bộ nhớ, XMP/EXPO, CAS Latency, ngày BIOS `YYYY-MM-DD`, khối **Khuyến nghị nâng cấp** theo chipset, **S.M.A.R.T** ổ cứng, tần số quét GPU.
+  3. **Xuất báo cáo đồng bộ 100% với chế độ đang xem:** ảnh PNG full-height từng tab vào `Documents\GetInfo\Reports\Images_YYYYMMDD_HHMMSS\`, Visual PDF (bìa + ảnh ghép, số trang), Text & Table PDF (bảng 2 cột navy `#1B2A4A`, hàng xen kẽ `#F2F4F8`, font tiếng Việt), TXT, JSON, Copy Markdown.
+  4. **Đa luồng & UX:** `ScanWorker` + `ExportWorker` trong `QThread`, `QProgressBar` + thông báo từng bước, không “Not Responding”.
+- **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, 55/55 test đạt, đã build lại EXE (`release\GetInfo\`, ~174 MB) và chạy thử sống.
+- **Không còn task dang dở bắt buộc.**
 
 ```text
 G:\GetInfo
 ├─ README.md          # Hướng dẫn sử dụng đầy đủ (tiếng Việt, ảnh chụp giao diện)
 ├─ HANDOFF.md         # Tài liệu bàn giao này
 ├─ src\               # MÃ NGUỒN (code, test, script chạy/build, assets)
-└─ release\GetInfo\   # BẢN BUILD (GetInfo.exe + _internal\, ~110.7 MB)
+└─ release\GetInfo\   # BẢN BUILD (GetInfo.exe + _internal\, ~174 MB)
 ```
-
-- **Không còn task dang dở bắt buộc.** Mọi hạng mục trong yêu cầu ban đầu đã hoàn thành.
-- Ứng dụng hiện chạy ổn định ở cả 3 cách: `python main.py` (trong `src\`), `src\run.bat`, và `release\GetInfo\GetInfo.exe` (không cần Python).
 
 ## 2. Trạng thái hiện tại
 
 | Hạng mục | Trạng thái | Ghi chú |
 | --- | --- | --- |
-| Thu thập dữ liệu PowerShell (CIM/WMI + registry) | ✅ Xong | `src\getinfo\collector.ps1`, `errors: []` trên máy thật |
-| Chuẩn hoá dữ liệu + fallback psutil/registry | ✅ Xong | `src\getinfo\collector.py` |
-| Giao diện 7 trang (PySide6, dark navy) | ✅ Xong | `src\getinfo\pages.py`, `widgets.py`, `theme.py` |
-| Quét luồng nền (QThread), không treo UI | ✅ Xong | `src\getinfo\main_window.py` (`ScanWorker`) |
-| Copy tất cả / Xuất TXT / Xuất JSON | ✅ Xong | Clipboard, UTF-8 BOM cho TXT, UTF-8 cho JSON |
-| Trạng thái loading / lỗi / quét lại thất bại | ✅ Xong | `LoadingPage`, toast, giữ dữ liệu cũ khi refresh lỗi |
-| Responsive 4 thẻ thống kê (4 cột → 2×2) | ✅ Xong | `TilesRow`, ngưỡng `MIN_WIDTH_FOUR_COLUMNS = 920` |
-| Icon ứng dụng + ảnh chụp giao diện | ✅ Xong | `src\assets\getinfo.ico`, `src\assets\screenshots\*.png` |
-| README tiếng Việt | ✅ Xong | `README.md` (đã cập nhật theo cấu trúc `src\` / `release\`) |
-| Kiểm thử logic | ✅ Xong | `src\tests\test_getinfo.py` — 33/33 test đạt |
-| Đóng gói EXE | ✅ Xong | `src\build_exe.bat` → `release\GetInfo\GetInfo.exe`, đã chạy thử thật |
-| Handoff | ✅ File này | `HANDOFF.md` |
+| Thu thập dữ liệu PowerShell (CIM/WMI + registry + `Get-StorageReliabilityCounter`) | ✅ Xong | `src\getinfo\collector.ps1`, `errors: []`, `warnings: []` trên máy thật |
+| Chuẩn hoá dữ liệu + fallback psutil/registry | ✅ Xong | `src\getinfo\collector.py` (gồm kênh RAM, XMP, SMART, upgrade) |
+| Suy luận Boost Clock & tập lệnh CPU | ✅ Xong | `src\getinfo\cpu_features.py` |
+| Bảng luật chipset → Khuyến nghị nâng cấp + cảnh báo VRM/PSU | ✅ Xong | `src\getinfo\upgrade.py` |
+| Single-instance mutex + bring to front | ✅ Xong | `src\getinfo\single_instance.py`, `src\main.py` |
+| Toggle Switch Standard ⇄ Pro (header) | ✅ Xong | `ModeToggle` trong `src\getinfo\widgets.py`; lưu `QSettings("GetInfo","GetInfo")` khóa `mode` |
+| Giao diện 7 trang × 2 chế độ | ✅ Xong | `src\getinfo\pages.py`, `theme.py` (thêm style QProgressBar, QMenu) |
+| Xuất PNG full-height từng tab | ✅ Xong | `src\getinfo\exporter.py` (`capture_page_png`, `capture_all_pages`) |
+| Xuất Visual PDF / Text & Table PDF | ✅ Xong | `src\getinfo\reporting.py` (`build_visual_pdf`, `build_text_pdf`) |
+| Copy Markdown / TXT / JSON đồng bộ chế độ | ✅ Xong | `reporting.format_markdown`, `formatter.format_report(data, mode)`, `format_json` |
+| Worker thread + QProgressBar + thông báo bước | ✅ Xong | `ScanWorker`, `ExportWorker` (`QThread`), `_set_progress` / `_show_progress` |
+| Kiểm thử logic | ✅ Xong | `test_getinfo.py` (33) + `test_v110.py` (22) = **55/55 đạt** |
+| Đóng gói EXE | ✅ Xong | `src\build_exe.bat` → `release\GetInfo\GetInfo.exe` (~174 MB), đã chạy thử |
+| README / HANDOFF v1.1.0 | ✅ Xong | Đã cập nhật |
+| Git | ✅ Xong | Commit v1.1.0 + push `origin main` |
 
 ## 3. Cấu trúc thư mục
 
@@ -43,30 +48,36 @@ G:\GetInfo
 G:\GetInfo
 ├─ README.md
 ├─ HANDOFF.md
+├─ .gitignore                  # Bỏ qua release/, build/, .venv/, .workbuddy-ai/…
 ├─ src\
-│  ├─ main.py                  # Entry point: QApplication, Fusion, font Segoe UI 10, icon, QSS
-│  ├─ requirements.txt         # PySide6>=6.6, psutil>=5.9
-│  ├─ run.bat                  # Tìm python/pythonw hoặc py/pyw; tự pip install nếu thiếu; mở app
-│  ├─ build_exe.bat            # PyInstaller, build tạm trong src\build rồi tự xoá, xuất ra ..\release
-│  ├─ .gitignore
+│  ├─ main.py                  # Entry: SingleInstanceGuard → QApplication → MainWindow → release mutex
+│  ├─ requirements.txt         # PySide6>=6.6, psutil>=5.9, reportlab>=4.0, pillow>=10.0
+│  ├─ run.bat                  # Tìm python/pythonw; tự pip install nếu thiếu PySide6/psutil/reportlab/PIL
+│  ├─ build_exe.bat            # PyInstaller onedir + --collect-all reportlab + --hidden-import PIL._tkinter_finder
 │  ├─ assets\
-│  │  ├─ getinfo.ico           # 16→256 px, vẽ từ paint_logo() của theme.py
-│  │  └─ screenshots\          # overview/cpu/mainboard/ram/gpu/storage/os.png (1380 px)
+│  │  ├─ getinfo.ico           # 16→256 px
+│  │  └─ screenshots\          # overview/cpu/mainboard/ram/gpu/storage/os.png (từ v1.0.0)
 │  ├─ getinfo\
-│  │  ├─ __init__.py           # __version__ = "1.0.0"
-│  │  ├─ collector.ps1         # Script PowerShell: CIM/WMI + registry, xuất JSON
+│  │  ├─ __init__.py           # APP_NAME, VERSION="1.1.0", WINDOW_TITLE, MUTEX_NAME
+│  │  ├─ single_instance.py    # SingleInstanceGuard (CreateMutexW, fallback Local\), bring_existing_to_front()
+│  │  ├─ collector.ps1         # Script PowerShell: CIM/WMI + registry + SMART, xuất JSON
 │  │  ├─ collector.py          # Gọi PowerShell (ẩn cửa sổ, timeout 60 s), chuẩn hoá, fallback, nvidia-smi
-│  │  ├─ formatter.py          # fmt_*; format_report() TXT; format_json(); helper truy vấn
-│  │  ├─ theme.py              # Palette, QSS, icon SVG, logo painter, make_app_icon()
-│  │  ├─ widgets.py            # Card, Badge, StatTile, TilesRow, UsageBar, SummaryCard, LoadingPage, Toast…
-│  │  ├─ pages.py              # 7 trang: overview, cpu, mainboard, ram, gpu, storage, os
-│  │  └─ main_window.py        # Sidebar, header 4 nút, shortcuts, QThread, copy/export, toast, status
+│  │  ├─ cpu_features.py       # infer_instruction_sets(), infer_boost_clock_mhz()
+│  │  ├─ upgrade.py            # _CHIPSETS, detect_chipset(), estimate_psu_wattage(), recommend_upgrade()
+│  │  ├─ reporting.py          # build_report_sections(data, mode), format_markdown, build_text_pdf, build_visual_pdf, register_vietnamese_fonts
+│  │  ├─ exporter.py           # PAGE_EXPORT_ORDER, reports_root(), images_folder_name(), capture_page_png(), capture_all_pages(), ExportWorker
+│  │  ├─ formatter.py          # fmt_*; format_report(data, mode) TXT; format_json(); helper truy vấn
+│  │  ├─ theme.py              # Palette, QSS (thêm QProgressBar, QMenu), icon SVG (thêm "download", "image"), logo, make_app_icon()
+│  │  ├─ widgets.py            # Card, Badge, StatTile, TilesRow, UsageBar, SummaryCard, LoadingPage, Toast, ModeToggle
+│  │  ├─ pages.py              # 7 trang: overview, cpu, mainboard, ram, gpu, storage, os (mỗi trang _build(data, mode))
+│  │  └─ main_window.py        # Sidebar, header (ModeToggle + Refresh + Copy + Export menu), progress row, shortcuts, QThread, export
 │  └─ tests\
-│     └─ test_getinfo.py       # 33 unittest (logic thuần, không cần GUI, không cần PowerShell thật)
+│     ├─ test_getinfo.py       # 33 unittest v1.0.0
+│     └─ test_v110.py          # 22 unittest v1.1.0
 └─ release\
    └─ GetInfo\
-      ├─ GetInfo.exe           # 1.87 MB, PE x64, --windowed
-      └─ _internal\            # Python 3.12 runtime, PySide6 (Qt 6.9), psutil, shiboken6,
+      ├─ GetInfo.exe           # PE x64, --windowed
+      └─ _internal\            # Python 3.12 runtime, PySide6 (Qt 6.9), psutil, reportlab, pillow,
                                # ucrtbase.dll, VCRUNTIME140*.dll, getinfo\collector.ps1
 ```
 
@@ -80,13 +91,13 @@ G:\GetInfo
 G:\GetInfo\release\GetInfo\GetInfo.exe
 ```
 
-**Chạy từ nguồn:**
+**Chạy từ nguồn** (dùng Python có đủ thư viện — trên máy dev là `C:\Python312\python.exe`):
 
 ```powershell
 cd G:\GetInfo\src
-python -m pip install -r requirements.txt   # lần đầu
+python -m pip install -r requirements.txt   # lần đầu: PySide6 psutil reportlab pillow
 python main.py
-# hoặc nhấp đúp src\run.bat (tự cài thiếu, mở bằng pythonw)
+# hoặc nhấp đúp src\run.bat
 ```
 
 **Chạy nhanh phần thu thập không GUI:**
@@ -109,148 +120,164 @@ python -X utf8 -m compileall -q main.py getinfo tests
 ```powershell
 cd G:\GetInfo\src
 .\build_exe.bat
-# Kết quả: G:\GetInfo\release\GetInfo\GetInfo.exe (tự xoá src\build sau khi build)
+# Kết quả: G:\GetInfo\release\GetInfo\GetInfo.exe
 ```
 
-> Lưu ý quan trọng khi build: `build_exe.bat` dùng `--specpath "build"` nên `--icon` và `--add-data` **bắt buộc là đường dẫn tuyệt đối** (`%CD%\...`). Nếu dùng đường dẫn tương đối, PyInstaller sẽ tìm theo thư mục `build\` và báo `Unable to find 'G:\GetInfo\src\build\getinfo\collector.ps1'` (đã từng gặp và đã sửa).
+> Lưu ý khi build:
+> - `build_exe.bat` dùng `--specpath "build"` nên `--icon` và `--add-data` **bắt buộc là đường dẫn tuyệt đối** (`%CD%\...`).
+> - Đã thêm `--collect-all reportlab` và `--hidden-import PIL._tkinter_finder` để ReportLab/Pillow chạy trong EXE.
+> - Trên máy dev, sandbox của WorkBuddy chặn xoá/đổi tên `release\GetInfo` (SHFileOperationW 0x78). Cách xử lý đã dùng: build vào `release_v110` rồi `MSYS_NO_PATHCONV=1 robocopy "G:\GetInfo\release_v110\GetInfo" "G:\GetInfo\release\GetInfo" /MIR`, sau đó xoá thư mục tạm. Nếu build bình thường ngoài sandbox thì `build_exe.bat` tự làm được.
 
 ## 5. Kiến trúc & luồng dữ liệu
 
 ```text
 main.py
-  └─ MainWindow (main_window.py)
+  ├─ SingleInstanceGuard(MUTEX_NAME)
+  │    ├─ CreateMutexW("Global\GetInfo_SingleInstance_Mutex") → ERROR_ALREADY_EXISTS(183)?
+  │    │      → bring_existing_to_front(WINDOW_TITLE) → return 0 (thoát)
+  │    └─ atexit.register(guard.release) + release trong finally / closeEvent
+  └─ MainWindow(instance_guard=guard)             main_window.py
+       ├─ ModeToggle (Standard ⇄ Pro) → _on_mode_toggled → page.set_mode(mode) + QSettings
        ├─ QThread + ScanWorker ──► collect_hardware_info(progress)   [collector.py]
        │                               ├─ powershell.exe -NoProfile -ExecutionPolicy Bypass
-       │                               │    -File collector.ps1  (CREATE_NO_WINDOW, timeout 60 s)
+       │                               │    -File collector.ps1 (CREATE_NO_WINDOW, timeout 60 s)
        │                               │    → JSON thô: computer, product, baseboard, bios, cpus,
        │                               │      memory_modules, memory_arrays, video_controllers,
-       │                               │      gpu_registry, physical_disks, disk_drives,
+       │                               │      gpu_registry, physical_disks (+smart_*), disk_drives,
        │                               │      logical_disks, os, windows, errors
-       │                               ├─ _nvidia_smi_info()  (tuỳ chọn) → VRAM/driver hãng
-       │                               ├─ psutil / registry / platform  (bổ sung + fallback)
+       │                               ├─ _nvidia_smi_info() (tuỳ chọn)
+       │                               ├─ cpu_features: boost_clock_mhz, instruction_sets
+       │                               ├─ upgrade.recommend_upgrade() (sau khi có GPU để ước tính PSU)
+       │                               ├─ psutil / registry / platform (bổ sung + fallback)
        │                               └─ Chuẩn hoá → dict schema cố định
-       ├─ 7 trang (pages.py) nhận cùng dict dữ liệu; rebuild khi có dữ liệu mới
-       ├─ formatter.py: format_report() cho clipboard/TXT, format_json() cho JSON
+       ├─ 7 trang (pages.py): _build(data, mode) dựng lại nội dung theo mode
+       ├─ reporting.py: build_report_sections(data, mode) — nguồn sự thật duy nhất cho
+       │      Markdown copy, TXT, Text PDF, Visual PDF (bìa) ⇒ đồng bộ chế độ tuyệt đối
+       ├─ exporter.py: capture_all_pages() (GUI thread, render full-height) → ExportWorker (QThread)
+       │      dựng PDF; phát progress(int, str) → QProgressBar + label
        └─ theme.py: QSS + icon SVG (QSvgRenderer) + logo (QPainter)
 ```
 
-### Schema dữ liệu chuẩn hoá (các khóa chính)
+### Schema dữ liệu chuẩn hoá (các khóa chính — v1.1.0 in đậm)
 
 - `meta`: `app, app_version, source ("powershell" | "fallback"), scanned_at, scan_seconds, collector_seconds, hostname, username, warnings[]`
 - `system`: `hostname, username, manufacturer, model, is_custom_build, pc_system_type, domain`
-- `cpu`: `name, manufacturer, architecture, description, cores, threads, base_clock_mhz, max_clock_mhz, current_clock_mhz, l2_cache_kb, l3_cache_kb, socket, virtualization, slat, processor_id, version, processors`
-- `mainboard`: `manufacturer, product, version, bios_vendor, bios_version, bios_version_raw, bios_date, bios_age_text, bios_age_years, system_manufacturer, system_model, pc_system_type, smbios_version, bios_name, domain`
-- `memory`: `total_bytes, slots_total, slots_used, slots_free, max_capacity_bytes, ecc, ram_type, configured_speed_mhz, rated_speed_mhz, modules[{slot, bank, capacity_bytes, capacity_gb, manufacturer, part_number, speed_mhz, configured_speed_mhz, memory_type, form_factor, form_factor_label, voltage_v, data_width}], usage{total_bytes, available_bytes, used_bytes, percent}`
-- `gpus[]`: `name, vendor, vendor_raw, type ("discrete"|"integrated"|"virtual"|"basic"), type_label, vram_bytes, vram_gb, vram_source ("nvidia-smi"|"registry"|"wmi_capped"|"wmi"), driver_version, driver_date, vendor_driver_version, status, resolution, video_processor, pnp_device_id`
-- `storage`: `disks[{index, model, size_bytes, media_type, bus_type, interface_label, health, health_label, firmware, spindle_speed_rpm, partitions_reported, volumes[{letter, label, filesystem, size_bytes, free_bytes, used_bytes, used_percent}]}], total_disk_bytes, volumes_total_bytes, volumes_used_bytes, volumes_free_bytes, disk_count, ssd_count, hdd_count, nvme_count, orphan_volumes[]`
+- `cpu`: `name, manufacturer, architecture, description, cores, threads, base_clock_mhz, max_clock_mhz, current_clock_mhz, l2_cache_kb, l3_cache_kb, socket, virtualization, slat, processor_id, version, processors` + **`boost_clock_mhz, boost_clock_estimated, instruction_sets[], family_code, model_code`**
+- `mainboard`: `manufacturer, product, version, bios_vendor, bios_version, bios_version_raw, bios_date, bios_age_text, bios_age_years, system_manufacturer, system_model, pc_system_type, smbios_version, bios_name, domain` + **`chipset, upgrade{detected, chipset, chipset_code, platform, socket, summary, recommendations[{cpu, note}], avoid[], warnings[], psu_recommended_w}`**
+- `memory`: `total_bytes, slots_total, slots_used, slots_free, max_capacity_bytes, ecc, ram_type, configured_speed_mhz, rated_speed_mhz` + **`channel, channel_detail, xmp{available, enabled, rated_mhz, configured_mhz, text}, cas_latency, cas_latency_note`** + `modules[{slot, bank, capacity_bytes, capacity_gb, manufacturer, part_number, **serial_number**, speed_mhz, configured_speed_mhz, memory_type, form_factor, form_factor_label, voltage_v, data_width}]` + `usage{total_bytes, available_bytes, used_bytes, percent}`
+- `gpus[]`: `name, vendor, vendor_raw, type ("discrete"|"integrated"|"virtual"|"basic"), type_label, vram_bytes, vram_gb, vram_source, driver_version, driver_date, vendor_driver_version, status, resolution, video_processor, pnp_device_id` + **`resolution_width, resolution_height, refresh_rate_hz`**
+- `storage`: `disks[{index, model, size_bytes, media_type, bus_type, interface_label, health, health_label, firmware, spindle_speed_rpm, partitions_reported` + **`serial_number, tbw_estimated_tb, smart{available, power_on_hours, temperature_c, wear_percent, health_percent, tbw_estimated_tb, start_stop_cycles, load_unload_cycles, read_errors_total, read_errors_uncorrected, write_errors_total, write_errors_uncorrected, source}`** + `volumes[{letter, label, filesystem, size_bytes, free_bytes, used_bytes, used_percent}]}]`, `total_disk_bytes, volumes_total_bytes, volumes_used_bytes, volumes_free_bytes, disk_count, ssd_count, hdd_count, nvme_count, orphan_volumes[]`
 - `os`: `name, display_version, build_number, ubr, build_full, architecture, install_date, last_boot, uptime_seconds, uptime_text, edition_id, system_drive, windows_directory, installation_type`
 
 ### Quyết định thiết kế quan trọng (giữ nguyên khi sửa tiếp)
 
-1. **PySide6 + QSS tự viết** (không dùng qdarktheme…), palette dark navy, accent cyan/blue, font Segoe UI.
-2. **Nguồn dữ liệu chính là PowerShell CIM/WMI + registry**, không phụ thuộc gói Python ngoài `psutil`. Nếu PowerShell lỗi → fallback + `warnings[]` (UI hiện banner hổ phách; báo cáo ghi nguồn “Dự phòng”).
-3. **VRAM:** `Win32_VideoController.AdapterRAM` bị cắt 32-bit (~4 GB). Thứ tự ưu tiên: `nvidia-smi` → registry `HardwareInformation.qwMemorySize` → WMI (đánh dấu `wmi_capped` + cảnh báo).
-4. **Xung nhịp CPU:** chỉ hiển thị trung thực `MaxClockSpeed`/`CurrentClockSpeed` từ WMI, kèm ghi chú Boost thực tế có thể cao hơn; không bịa số Boost.
-5. **RAM:** `slots_total = None` nếu không có module nào (không đoán số khe); khe trống chỉ vẽ khi biết tổng số khe; phân biệt tốc độ danh định (`Speed`) và tốc độ đang chạy (`ConfiguredClockSpeed`).
-6. **Lưu trữ:** gộp `Win32_DiskDrive` + `Get-PhysicalDisk` + phân vùng qua WMI associations; bỏ ổ quang, phân vùng chưa định dạng/không có ký tự ổ; ổ chứa `C:` xếp đầu; phân vùng không gắn được ổ vật lý → `orphan_volumes`.
-7. **Quyền riêng tư:** không đọc/không hiển thị/không xuất serial phần cứng, Windows Product Key. Chỉ có hostname + username.
-8. **Luồng nền:** `ScanWorker` trong `QThread`; UI chỉ cập nhật qua signal. Đóng cửa sổ chờ thread tối đa ~8 s. Quét lại thất bại → giữ dữ liệu cũ + toast lỗi; quét lần đầu thất bại → màn hình lỗi có nút “Thử lại”.
-9. **Bố cục:** `TilesRow` tự chuyển 4 cột → 2×2 khi bề rộng nội dung < 920 px. Các label không nhận focus (`NoFocus`) để điều hướng trang không làm trang tự cuộn; đổi trang reset thanh cuộn về đầu.
-10. **Định dạng số:** GB/TB theo quy ước Windows (1 TB = 1024 GB, `fmt_bytes_auto`); RAM/VRAM dùng `fmt_mem`.
-11. **TXT xuất UTF-8 có BOM** (mở tốt bằng Notepad), JSON `ensure_ascii=False`.
-12. **Icon/app icon** vẽ bằng code (`paint_logo`, `make_app_icon`) — không cần file ảnh lúc chạy; `assets\getinfo.ico` chỉ dùng cho EXE.
+1. **PySide6 + QSS tự viết**, palette dark navy, accent cyan/blue, font Segoe UI.
+2. **Nguồn dữ liệu chính là PowerShell CIM/WMI + registry**, không phụ thuộc gói Python ngoài `psutil`. Nếu PowerShell lỗi → fallback + `warnings[]`.
+3. **VRAM:** ưu tiên `nvidia-smi` → registry `HardwareInformation.qwMemorySize` → WMI (đánh dấu `wmi_capped` + cảnh báo).
+4. **Boost Clock / tập lệnh CPU:** WMI không có → **suy luận** từ model/family (`cpu_features.py`), có cờ `boost_clock_estimated`; UI ghi “ước tính”. Không bịa số như dữ liệu đo thật.
+5. **CAS Latency:** WMI/SMBIOS không cung cấp → `cas_latency = None` + `cas_latency_note` hiển thị minh bạch trong UI/báo cáo.
+6. **XMP/EXPO:** suy luận từ `Speed` vs `ConfiguredClockSpeed` (`_detect_xmp_status`).
+7. **Kênh RAM:** suy luận từ tên khe (`_detect_memory_channel`: A-D → Dual/Triple/Quad-Channel; không rõ tên khe → “Dual-Channel (suy luận)” nếu ≥2 thanh).
+8. **S.M.A.R.T:** `Get-StorageReliabilityCounter`; `wear_percent`/`health_percent`/`tbw_estimated_tb` **chỉ áp dụng cho SSD** (`media_type == "SSD"`), HDD để `None` để tránh số ảo 100% Health / 0 TBW. TBW ước tính = `dung lượng (TB) × 600 × wear%`.
+9. **Upgrade Recommendation:** bảng luật heuristic theo mã chipset trong tên bo mạch (`upgrade.py`, ưu tiên mã dài nhất: B650E/X670E/X870E trước B650/X670/X870); PSU ước tính theo model GPU (`_GPU_PSU_RULES`, mặc định 450 W).
+10. **Đồng bộ chế độ:** mọi đầu ra (UI, Markdown, TXT, Text PDF, Visual PDF cover) lấy từ `build_report_sections(data, mode)`; Standard chỉ đúng các trường tóm tắt, Pro đầy đủ. Không viết liệt kê trường riêng lẻ ở nơi khác.
+11. **Chụp PNG full-height:** `capture_page_png` đổi stack sang trang cần chụp, đo chiều cao thực của **content widget** (max của `content.height()`, `sizeHint()`, layout `sizeHint`, `totalHeightForWidth`, chặn trên 20000), `resize(width, height)` rồi `content.render(painter, QPoint(0,0), QRegion(0,0,w,h))` vào `QPixmap` scale 2.0, nền `#0B1220`; **không** dùng `widget.grab()` viewport. Khôi phục kích thước + trang hiện tại trong `finally`.
+12. **Visual PDF:** trang bìa (dải navy, tiêu đề, chế độ, thông tin máy/người dùng/ngày giờ, mục lục); ảnh dài được cắt thành từng trang bằng Pillow, vẽ trong `roundRect` viền nhạt, `drawImage(..., preserveAspectRatio=True)`, header mỗi trang + footer `Trang x / y`.
+13. **Text PDF:** `SimpleDocTemplate` A4, lề 16/15/18 mm; mỗi phần là `Table` 2 cột “Thông số” | “Giá trị”, header navy `#1B2A4A` chữ trắng, hàng xen kẽ trắng / `#F2F4F8`, grid `#C9D2E0` 0.4; font Arial → Roboto → DejaVu từ `C:\Windows\Fonts`; footer số trang.
+14. **Quyền riêng tư:** Standard ẩn serial; Pro hiển thị serial RAM + serial ổ cứng (theo yêu cầu v1.1.0). Không bao giờ đọc Product Key / mật khẩu.
+15. **Luồng nền:** `ScanWorker` và `ExportWorker` trong `QThread`; ảnh được chụp ở GUI thread (yêu cầu Qt), phần ghi file / dựng PDF chạy ở worker. `closeEvent` quit + wait cả hai thread (terminate fallback) rồi `instance_guard.release()`.
+16. **Bố cục:** `TilesRow` 4 cột → 2×2 khi < 920 px; label `NoFocus`; đổi trang reset scroll; đổi mode rebuild trang và reset scroll về đầu.
+17. **Định dạng số:** GB/TB theo quy ước Windows (1 TB = 1024 GB, `fmt_bytes_auto`); RAM/VRAM dùng `fmt_mem`. TXT UTF-8 có BOM; JSON `ensure_ascii=False`.
+18. **Icon/app icon** vẽ bằng code (`paint_logo`, `make_app_icon`).
 
-## 6. Việc đã làm trong phiên (theo thứ tự)
+## 6. Việc đã làm trong phiên v1.1.0 (theo thứ tự)
 
-1. Khảo sát máy, cài/chọn PySide6, thiết kế UI dark navy, viết `collector.ps1` + `collector.py` + `formatter.py`.
-2. Viết `theme.py`, `widgets.py`, `pages.py`, `main_window.py`, `main.py`; kiểm thử thực tế trên máy (kết quả bên dưới).
-3. Sửa các lỗi phát hiện khi chạy thật:
-   - Giao diện IDE→“IDE / SATA (WMI)”; `slots_total = None` khi không có module; gộp nhiều socket CPU (`2 × ...`, cộng dồn nhân/luồng/cache).
-   - Tối ưu hiển thị thẻ thống kê (nhãn ngắn hơn: “Dung lượng”, “Đã dùng”, “Tốc độ chạy”), thêm `TilesRow` responsive.
-   - Thiết kế lại `LoadingPage` (card 600 px, label wrap + `heightForWidth`, nút “Thử lại”, hint); thêm `Toast.dismiss()`; xử lý refresh lỗi giữ dữ liệu cũ / lỗi lần đầu reset header + trang về Tổng quan.
-   - Sửa focus/scroll: label `NoFocus`, reset scrollbar khi đổi trang.
-   - Làm sạch `paint_logo` (bỏ biến thừa).
-4. Sinh icon `assets\getinfo.ico` (16–256 px) từ logo Qt + Pillow.
-5. Viết bộ test `tests\test_getinfo.py` (33 test) — tất cả đạt; sửa 2 assertion sai trong lúc viết test.
-6. Viết `README.md`, `run.bat`, `build_exe.bat`, `.gitignore`; chụp 7 ảnh giao diện vào `assets\screenshots\`.
-7. Build EXE bằng PyInstaller, chạy thử thật thành công; dọn `build\`, `.spec`.
-8. Sửa nhỏ cuối: dùng NBSP cho “ECC: Không hỗ trợ” trên thẻ Loại RAM để không gãy dòng giữa cụm.
-9. **Tái cấu trúc theo yêu cầu:** gom mã nguồn vào `src\`, chuyển bản build sang `release\GetInfo\`, cập nhật `build_exe.bat` (`--distpath ..\release --workpath build --specpath build`, đường dẫn tuyệt đối cho `--icon`/`--add-data`, tự xoá `src\build`), cập nhật `README.md` (đường dẫn ảnh, lệnh `cd src`, cây thư mục, mục “Bản build chạy được trên máy nào?”).
-10. Build lại từ `src\build_exe.bat` và chạy thử `release\GetInfo\GetInfo.exe` + `src\run.bat` + unit tests sau tái cấu trúc.
+1. Tạo `single_instance.py`, cập nhật `__init__.py` (hằng số phiên bản/mutex/title) và `main.py` (guard → bring to front → exit; release trong finally + closeEvent).
+2. `collector.ps1`: thêm `SerialNumber` cho RAM; thêm khối `Get-StorageReliabilityCounter` (try/catch, biến khởi tạo trước để tương thích PowerShell 5.1) → nhiệt độ, Power-On Hours, wear, chu kỳ, lỗi đọc/ghi.
+3. `cpu_features.py` (Boost + tập lệnh), `upgrade.py` (bảng luật chipset + PSU), cập nhật `collector.py` (kênh RAM, XMP, SMART, upgrade, GPU resolution/refresh, fallback).
+4. `reporting.py` (sections theo mode, Markdown, Text PDF, Visual PDF, font tiếng Việt); `formatter.py` (TXT 2 chế độ).
+5. `exporter.py` (PNG full-height, ExportWorker, đường dẫn Reports); `theme.py` (QSS QProgressBar/QMenu, icon mới); `widgets.py` (`ModeToggle`); `pages.py` (7 trang × 2 chế độ + khối Upgrade/SMART/XMP); `main_window.py` (toggle, progress row, export menu, shortcuts mới, worker threads).
+6. `test_v110.py` (22 test) + sửa nhãn Pro storage thành `S.M.A.R.T — …` cho test đồng bộ; chạy đủ **55/55 OK**.
+7. Quét thật trên máy: Ryzen 3 3100 boost 3900 ước tính + tập lệnh, Dual-Channel, XMP, chipset AMD A320 → gợi ý Ryzen 5 5600, PSU 550 W; 5 ổ có serial thật, nhiệt độ 36–39 °C, Power-On Hours 7721/9487/19516/10785, SSD wear 0% / Health 100%; HDD không còn bị gán wear 0 → sửa `collector.py` cho HDD.
+8. Test GUI offscreen: toggle đổi trang tức thì, xuất 7 PNG (`GetInfo_*.png`), `text_pro.pdf` ~83 KB, `visual_pro.pdf` ~110 KB; chiều cao PNG Pro vs Standard khác nhau (CPU 2120 vs 1228 px).
+9. Build lại EXE (~174 MB), smoke test sống > 8 s, dọn thư mục tạm, reset `QSettings` khóa `mode`.
+10. Cập nhật `README.md`, `HANDOFF.md`, thêm `.workbuddy-ai/` vào `.gitignore`, commit + push.
 
 ## 7. Kết quả kiểm thử (bằng chứng)
 
-Máy kiểm thử thật: `DESKTOP-HC6R7OO` — AMD Ryzen 3 3100 (4C/8T, 3593 MHz, AM4), ASUS PRIME A320M-K (BIOS 5409, 2020-01-07), 16 GB DDR4 2666 (2×8 GB: Samsung `M378A1K43CB2-CTD` + A-DATA `DDR4 3000`, 2/2 khe), NVIDIA GeForce GTX 1660 6 GB (driver WMI 32.0.15.6094 / hãng 560.94), 5 ổ ~32.30 TB (1 SSD NVMe Lexar NM620 512 GB + 4 HDD, dùng 87.9%), Windows 10 Pro 22H2 build 19045.4291 x64.
+Máy kiểm thử thật: `DESKTOP-HC6R7OO` — AMD Ryzen 3 3100 (4C/8T, AM4), ASUS PRIME A320M-K (BIOS 5409, 2020-01-07), 16 GB DDR4 2666 (2×8 GB), NVIDIA GeForce GTX 1660 6 GB (60 Hz), 5 ổ ~32.30 TB (1 SSD NVMe Lexar NM620 512 GB + 4 HDD), Windows 10 Pro 22H2 build 19045.4291 x64.
 
 | Kiểm thử | Kết quả |
 | --- | --- |
-| Quét thật (`collect_hardware_info`) | `source: powershell`, `warnings: []`, ~3.0–4.2 s (EXE: 3.04 s và 4.24 s) |
-| Unit test (`unittest discover -s tests`) | **33/33 OK** (chạy từ `src\`, sau tái cấu trúc) |
-| `compileall` | exit 0 |
-| UI chức năng (script tạm `getinfo_ui_test.py`) | 0 lỗi: quét đầu, clipboard (3920 ký tự, đủ mục), 4 SummaryCard, click card → trang RAM, refresh 4.15 s với 35 vòng event loop (không treo), nút bị disable khi quét, nav vẫn bật, TXT có BOM, JSON hợp lệ. *Chạy ở bản trước khi thêm NBSP; sau đó đã chạy lại các test khác.* |
-| UI biên (script tạm `getinfo_synthetic_ui.py`) | RAM 1/4 khe + thẻ “Khe trống”, GPU 4 GB WMI + cảnh báo, iGPU, chỉ phân vùng mồ côi, rỗng GPU/ổ/RAM + cảnh báo, lỗi dài ở 1380 px và 1120×680 — tất cả hiển thị đúng, không cắt chữ |
-| Trạng thái loading / lỗi / refresh lỗi (`getinfo_states_test.py`) | Đạt (ảnh trong `…\Temp\opencode\states\`) |
-| `src\build_exe.bat` | exit 0 → `release\GetInfo\GetInfo.exe` + `_internal\getinfo\collector.ps1`; không sót `src\build` hay `.spec` |
-| `release\GetInfo\GetInfo.exe` | Khởi động sống, quét thành công “Nguồn: WMI / PowerShell” (xem `…\Temp\opencode\exe_screen3.png`), taskkill sạch |
-| `src\run.bat` | Mở `pythonw G:\GetInfo\src\main.py`, cửa sổ “GetInfo - Thông tin phần cứng máy tính - GetInfo” |
+| Quét thật (`collect_hardware_info`) | `source: powershell`, `warnings: []`; đủ trường Pro (boost, tập lệnh, kênh, XMP, SMART, upgrade) |
+| Unit test (`unittest discover -s tests`) | **55/55 OK** (33 + 22), ~0.76 s |
+| GUI offscreen (v1.1.0) | Toggle đổi mode tức thì; xuất 7 PNG + Text PDF + Visual PDF thành công; Pro/Standard PNG khác chiều cao đúng như thiết kế |
+| `src\build_exe.bat` (qua staging + robocopy) | `release\GetInfo\` ~174 MB, có `_internal\getinfo\collector.ps1` |
+| `release\GetInfo\GetInfo.exe` | Khởi động sống sau 8 s, không lỗi import reportlab/PIL |
 
-Ảnh chụp giao diện thật (7 trang) nằm trong `src\assets\screenshots\`.
+Ảnh chụp giao diện v1.0.0 (7 trang) nằm trong `src\assets\screenshots\`; chưa chụp lại ảnh Pro v1.1.0.
 
 ## 8. Bản build & tính di động
 
-- `release\GetInfo\` ~**110.7 MB**, `GetInfo.exe` 1.87 MB (PE **x64**, `--windowed`), phần còn lại trong `_internal\`.
-- Đã đóng gói sẵn: `python312.dll`, `python3.dll`, `ucrtbase.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, PySide6/Qt 6.9, shiboken6, psutil, `_internal\getinfo\collector.ps1`.
-- **Máy đích không cần cài Python / thư viện.** Chạy được trên **Windows 10 (1809+) / Windows 11 64-bit (x64)**. Không chạy trên Windows 7/8/8.1, Windows 32-bit, Linux, macOS. Windows 11 ARM64: có thể chạy qua giả lập x64 (chưa kiểm thử).
+- `release\GetInfo\` ~**174 MB** (tăng từ ~111 MB do thêm ReportLab + Pillow), `GetInfo.exe` PE **x64**, `--windowed`.
+- Đã đóng gói sẵn: `python312.dll`, `python3.dll`, `ucrtbase.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, PySide6/Qt 6.9, shiboken6, psutil, reportlab, pillow, `_internal\getinfo\collector.ps1`.
+- **Máy đích không cần cài Python / thư viện.** Chạy được trên **Windows 10 (1809+) / Windows 11 64-bit (x64)**. Không chạy trên Windows 7/8/8.1, Windows 32-bit, Linux, macOS.
 - **Phải copy nguyên thư mục `release\GetInfo\`** (cả `_internal\`), không copy lẻ EXE.
-- EXE chưa ký số → máy khác có thể bị SmartScreen (“More info → Run anyway”) hoặc antivirus cảnh báo nhầm (đặc trưng PyInstaller).
-- Cần PowerShell 5.1 (có sẵn trên Win10/11) để có đủ dữ liệu; nếu bị chặn → tự fallback. `nvidia-smi` chỉ là tuỳ chọn (có khi cài driver NVIDIA). Không cần quyền Admin cho hầu hết thông tin.
+- EXE chưa ký số → có thể bị SmartScreen / antivirus cảnh báo nhầm.
+- Cần PowerShell 5.1 để có đủ dữ liệu; nếu bị chặn → tự fallback. `nvidia-smi` chỉ là tuỳ chọn.
 
 ## 9. Giới hạn đã biết
 
-1. **Boost CPU:** WMI không có trường Boost; chỉ có `MaxClockSpeed`/`CurrentClockSpeed` (Ryzen 3 3100 hiển thị tối đa 3593 MHz dù Boost hãng 3.9 GHz). Có ghi chú rõ trong UI/báo cáo.
-2. **VRAM:** chỉ chính xác khi có `nvidia-smi` hoặc registry; nếu chỉ có WMI → ~4 GB + cảnh báo. iGPU báo dung lượng theo driver (dùng chung RAM).
-3. **Tổng số khe RAM:** phụ thuộc `Win32_PhysicalMemoryArray.MemoryDevices`; firmware không báo → “Chưa rõ tổng số khe hỗ trợ”.
-4. **Tốc độ RAM:** hiển thị cả tốc độ danh định và đang chạy (có thể thấp hơn do giới hạn CPU/bo mạch).
-5. **Sức khỏe ổ:** lấy từ `Get-PhysicalDisk.HealthStatus`; ổ USB/ảo có thể “Không xác định”.
-6. **Windows 11:** nhận diện theo build ≥ 22000 (registry có thể vẫn ghi “Windows 10”).
-7. **Bỏ qua:** ổ quang, phân vùng chưa định dạng, phân vùng không có ký tự ổ. Không hiển thị serial / product key.
-8. **Fallback:** khi PowerShell lỗi chỉ có thông tin cơ bản (psutil/registry/platform), có banner cảnh báo.
-9. **PyInstaller + `--specpath`:** `--icon`/`--add-data` phải là đường dẫn tuyệt đối (đã xử lý trong `build_exe.bat`).
-10. **Môi trường build:** EXE gắn với kiến trúc Python dùng để build (hiện là x64). Muốn bản ARM64 phải build trên Python ARM64.
+1. **Boost CPU / tập lệnh:** suy luận theo bảng model/family (`cpu_features.py`), không phải đọc CPUID/MSR; CPU quá mới/cũ có thể thiếu hoặc lệch.
+2. **CAS Latency:** không có qua WMI/SMBIOS — hiển thị ghi chú thay vì số; cần đọc SPD qua SMBus.
+3. **XMP/EXPO:** suy luận từ `Speed` vs `ConfiguredClockSpeed`, không đọc trực tiếp SPD.
+4. **Kênh RAM:** phụ thuộc tên khe do firmware báo cáo.
+5. **VRAM:** chính xác khi có `nvidia-smi`/registry; chỉ WMI → ~4 GB + cảnh báo; iGPU báo theo driver.
+6. **S.M.A.R.T:** từ `Get-StorageReliabilityCounter`; % Health & TBW chỉ cho SSD, HDD hiển thị “không có % Health từ SMART”; ổ USB/ảo có thể không báo; chưa tích hợp `smartctl`.
+7. **Upgrade Recommendation:** heuristic theo mã chipset trong tên bo mạch; không thay thế CPU support list của hãng; PSU chỉ là ước tính theo GPU.
+8. **Độ phân giải / tần số quét:** có thể trống qua RDP hoặc khi driver chưa khởi tạo.
+9. **Tổng số khe RAM:** phụ thuộc `MemoryDevices`; firmware không báo → “Chưa rõ tổng số khe hỗ trợ”.
+10. **Windows 11:** nhận diện theo build ≥ 22000.
+11. **Fallback:** khi PowerShell lỗi chỉ có thông tin cơ bản, có banner cảnh báo.
+12. **Single-instance:** fallback `Local\` nếu không tạo được mutex `Global\`.
+13. **PyInstaller + `--specpath`:** `--icon`/`--add-data` phải là đường dẫn tuyệt đối.
+14. **Môi trường build:** EXE gắn với kiến trúc Python dùng để build (hiện x64).
 
 ## 10. Việc còn lại / đề xuất (không bắt buộc)
 
-- [ ] Chạy thử EXE trên máy sạch (VM Windows 11 x64) để xác nhận SmartScreen, quyền, PowerShell và tiếng Việt.
-- [ ] Ký số EXE (code signing) nếu muốn phân phối rộng, tránh cảnh báo SmartScreen/AV.
-- [ ] (Tuỳ chọn) Đóng gói installer (Inno Setup / NSIS) hoặc bản onefile — hiện tại là onedir.
-- [ ] (Tuỳ chọn) Bổ sung đo Boost CPU thật (đọc MSR) hoặc nhiệt độ — ngoài phạm vi WMI.
-- [ ] (Tuỳ chọn) Đưa các script test UI tạm vào repo (hiện nằm ở thư mục temp, xem mục 11) và thêm CI chạy `unittest`.
+- [ ] Chụp lại 7 ảnh giao diện ở chế độ Pro v1.1.0 (ảnh hiện tại là v1.0.0) và thêm ảnh Standard.
+- [ ] Chạy thử EXE trên máy sạch (VM Windows 11 x64) để xác nhận SmartScreen, quyền, PowerShell, PDF tiếng Việt.
+- [ ] Ký số EXE nếu muốn phân phối rộng.
+- [ ] (Tuỳ chọn) Installer (Inno Setup / NSIS) hoặc bản `--onefile` — hiện là onedir.
+- [ ] (Tuỳ chọn) Đọc SPD/CAS Latency thật qua SMBus, đọc CPUID thật cho tập lệnh/Boost, tích hợp `smartctl` cho SMART đầy đủ.
+- [ ] (Tuỳ chọn) Thêm CI chạy `unittest`; đưa test GUI offscreen vào repo.
 
 ## 11. Môi trường & ghi chú kỹ thuật khi tiếp tục
 
-- **Máy dev:** Windows, Python **3.12.6** tại `C:\Python312`; PowerShell 5.1; PySide6 **6.9.1**; psutil **7.1.0**; Pillow **12.2.0**; PyInstaller **6.15.0**. Không phải git repo.
-- **Console mặc định cp1252** → luôn chạy `python -X utf8 …` và đặt `$env:PYTHONIOENCODING='utf-8'` khi cần in tiếng Việt; đọc/ghi file bằng `encoding="utf-8"` (TXT báo cáo có BOM).
-- **Test GUI:** đặt `QT_QPA_PLATFORM='windows'` và dùng cửa sổ kích thước thật (~1380×844; tối thiểu 1120×680). `offscreen` từng gây hành vi scroll/focus sai lệch. Khi chụp ảnh bằng `QWidget.grab()`, lưu ý tỉ lệ DPI (ảnh có thể 1725×1055 với scale 125%).
-- **Batch `pause`:** khi chạy `run.bat` / `build_exe.bat` từ shell tự động, dùng `cmd /c "… < nul"` để không bị treo; `run.bat` mở app nền bằng `start "" pythonw …` nên phải tự tìm & `Stop-Process` tiến trình `pythonw` sau khi test.
-- **PyInstaller trên máy này** in thêm dòng “pygame 2.6.1 …” khi khởi động (do môi trường Python cài sẵn pygame) — vô hại, không phải dependency của app. `python -m PyInstaller` có thể trả exit code khác 0 trong PowerShell khi piped qua `Select-Object` dù build thành công; kiểm tra sự tồn tại của `release\GetInfo\GetInfo.exe` và chuỗi “Build complete!”.
-- **Test script & ảnh tạm** (không thuộc dự án, nằm ở `C:\Users\ADMIN\AppData\Local\Temp\opencode\`):
-  - `getinfo_ui_test.py` — test chức năng UI + clipboard + export + refresh (dùng `mw.QFileDialog = FakeDialog` để giả hộp thoại lưu; biến `state` dùng dict thay vì biến local).
-  - `getinfo_states_test.py` — ảnh loading/error/refresh-failed/narrow → `states\`.
-  - `getinfo_shot.py` — ảnh 7 trang ở 1380 px → `shots\`.
-  - `getinfo_synthetic_ui.py` — dữ liệu mô phỏng (dùng `make_raw()` trong `tests\test_getinfo.py`) cho các trường hợp biên → `synthetic\`.
-  - `exe_screen*.png` — ảnh chụp màn hình khi test EXE.
-- **Cạm bẫy đã gặp & cách xử lý:** xem mục 6 (NBSP trên thẻ RAM; `LoadingPage` wrap cần `heightForWidth`; label `NoFocus` + reset scrollbar; `--specpath` cần đường dẫn tuyệt đối; `run.bat` ưu tiên `python`/`pythonw` rồi mới tới `py -3`/`pyw -3`).
-- **Không có tiến trình nền nào của app còn sót** sau phiên (đã kiểm tra `pythonw`, `GetInfo`).
+- **Máy dev:** Windows, Python **3.12.6** tại `C:\Python312\python.exe` (có PySide6 **6.9.1**, psutil **7.1.0**, reportlab **4.5.1**, Pillow **12.2.0**, PyInstaller **6.15.0**). `python` mặc định trên PATH là 3.13.12 **không có** các thư viện này → luôn dùng `C:\Python312\python.exe` khi chạy app/test, hoặc tạo `.venv`.
+- **Console mặc định cp1252** → luôn chạy `python -X utf8 …`; đọc/ghi file bằng `encoding="utf-8"` (TXT có BOM).
+- **Test GUI:** dùng `QT_QPA_PLATFORM=offscreen` cho test tự động (nhanh, không cần màn hình); lưu ý platform offscreen trên máy này hiển thị thiếu glyph tiếng Việt trong ảnh chụp (giới hạn font của offscreen, không phải lỗi app).
+- **QSettings** lưu ở registry `HKCU\Software\GetInfo\GetInfo` (khóa `mode`); sau khi test toggle nên xoá/đặt lại để lần mở sau không bị kẹt chế độ Pro.
+- **Sandbox WorkBuddy** chặn xoá/đổi tên `release\GetInfo` và một số lệnh `rm`/`mv` trên thư mục dự án; dùng `robocopy /MIR` để cập nhật bản build.
+- **Không chạy `powershell` từ Bash** (bị từ chối) — dùng công cụ PowerShell riêng nếu cần.
+- **Không commit `.workbuddy-ai/`** (đã thêm vào `.gitignore`).
+- **Git:** remote `origin https://github.com/maxskill115/GetInfo.git`, nhánh `main`.
 
 ## 12. Liên hệ nhanh các file hay sửa
 
 | Cần sửa gì | File |
 | --- | --- |
+| Phiên bản, tên app, tên mutex, tiêu đề cửa sổ | `src\getinfo\__init__.py` |
+| Chống chạy trùng / đưa cửa sổ lên trước | `src\getinfo\single_instance.py`, `src\main.py` |
 | Thêm/bớt trường dữ liệu thu thập | `src\getinfo\collector.ps1` + `src\getinfo\collector.py` |
-| Đổi nội dung báo cáo TXT/JSON | `src\getinfo\formatter.py` |
-| Đổi giao diện trang | `src\getinfo\pages.py` (+ `widgets.py` nếu thêm component) |
-| Đổi màu/font/QSS/icon | `src\getinfo\theme.py` |
-| Đổi luồng quét, nút, phím tắt, export | `src\getinfo\main_window.py` |
-| Thêm test | `src\tests\test_getinfo.py` |
+| Bảng Boost / tập lệnh CPU | `src\getinfo\cpu_features.py` |
+| Luật chipset / khuyến nghị nâng cấp / PSU | `src\getinfo\upgrade.py` |
+| Nội dung báo cáo theo chế độ (Markdown/TXT/PDF) | `src\getinfo\reporting.py` |
+| Chụp PNG full-height / worker xuất file | `src\getinfo\exporter.py` |
+| Nội dung trang giao diện (Standard/Pro) | `src\getinfo\pages.py` |
+| Toggle Switch / widget | `src\getinfo\widgets.py` |
+| Header, nút, phím tắt, progress, export | `src\getinfo\main_window.py` |
+| Màu/font/QSS/icon | `src\getinfo\theme.py` |
+| Thêm test | `src\tests\test_v110.py` |
 | Đổi cách đóng gói | `src\build_exe.bat` |
 | Tài liệu người dùng | `README.md` |

@@ -11,9 +11,10 @@ dist/
 *.spec
 release/
 
-# Test / IDE / OS
+# Test / IDE / OS / AI workspace data
 .pytest_cache/
 .idea/
 .vscode/
+.workbuddy-ai/
 Thumbs.db
 desktop.ini

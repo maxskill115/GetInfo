@@ -1,12 +1,13 @@
-"""Cửa sổ chính của ứng dụng GetInfo."""
+"""Cửa sổ chính của ứng dụng GetInfo v1.1.0."""
 
 from __future__ import annotations
 
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
-from PySide6.QtCore import QObject, QSize, QStandardPaths, QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QObject, QSettings, QSize, QStandardPaths, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -15,7 +16,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QSizePolicy,
     QStackedWidget,
@@ -23,14 +26,26 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .collector import APP_VERSION, collect_hardware_info
+from . import APP_NAME, VERSION, WINDOW_TITLE
+from .collector import collect_hardware_info
+from .exporter import (
+    EXPORT_PNG,
+    EXPORT_TEXT_PDF,
+    EXPORT_VISUAL_PDF,
+    ExportWorker,
+    capture_all_pages,
+    images_folder_name,
+    reports_root,
+)
 from .formatter import fmt_scan_clock, format_json, format_report
 from .pages import create_pages
-from .theme import GREEN, RED, AMBER, build_stylesheet, make_app_icon
+from .reporting import MODE_LABELS, MODE_PRO, MODE_STANDARD, format_markdown
+from .theme import AMBER, GREEN, RED, icon, make_app_icon
 from .widgets import (
     BrandMark,
     ElidedLabel,
     LoadingPage,
+    ModeToggle,
     NavButton,
     Toast,
     make_button,
@@ -105,31 +120,41 @@ class ScanWorker(QObject):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, instance_guard: Any = None) -> None:
         super().__init__()
-        self._data: dict | None = None
+        self._data: dict[str, Any] | None = None
         self._scanning = False
+        self._exporting = False
         self._thread: QThread | None = None
         self._worker: ScanWorker | None = None
+        self._export_thread: QThread | None = None
+        self._export_worker: ExportWorker | None = None
         self._current_key = "overview"
+        self._mode = MODE_PRO
+        self._settings = QSettings("GetInfo", "GetInfo")
+        saved_mode = str(self._settings.value("mode", MODE_PRO) or MODE_PRO)
+        if saved_mode in (MODE_STANDARD, MODE_PRO):
+            self._mode = saved_mode
+        self.instance_guard = instance_guard
         self.nav_buttons: dict[str, NavButton] = {}
         self.pages = {}
+        self._last_export_path: str | None = None
 
-        self.setWindowTitle("GetInfo — Thông tin phần cứng máy tính")
+        self.setWindowTitle(WINDOW_TITLE)
         self.setWindowIcon(make_app_icon())
-        self.setMinimumSize(1120, 680)
+        self.setMinimumSize(1160, 700)
 
         # Kích thước ban đầu vừa với màn hình hiện tại.
         screen = QApplication.primaryScreen()
-        target_w, target_h = 1380, 880
+        target_w, target_h = 1420, 900
         if screen is not None:
             avail = screen.availableGeometry()
-            target_w = max(1120, min(target_w, avail.width() - 60))
-            target_h = max(680, min(target_h, avail.height() - 70))
+            target_w = max(1160, min(target_w, avail.width() - 60))
+            target_h = max(700, min(target_h, avail.height() - 70))
         self.resize(target_w, target_h)
 
         self._build_ui()
-        self._apply_scanning_state(False)
+        self._apply_busy_state()
         QTimer.singleShot(80, self.start_scan)
 
     # ------------------------------------------------------------------
@@ -159,7 +184,7 @@ class MainWindow(QMainWindow):
         brand_text = QVBoxLayout()
         brand_text.setContentsMargins(0, 0, 0, 0)
         brand_text.setSpacing(0)
-        brand_text.addWidget(make_label("GetInfo", "brandName"))
+        brand_text.addWidget(make_label(APP_NAME, "brandName"))
         brand_text.addWidget(make_label("HARDWARE INSPECTOR", "brandSub"))
         brand_row.addLayout(brand_text, 1)
         sb.addLayout(brand_row)
@@ -196,7 +221,7 @@ class MainWindow(QMainWindow):
         status_layout.addWidget(self.status_line2)
         sb.addWidget(status_box)
         sb.addSpacing(8)
-        version_label = make_label(f"GetInfo v{APP_VERSION}  •  Windows", "brandVersion", align=Qt.AlignmentFlag.AlignHCenter)
+        version_label = make_label(f"{APP_NAME} v{VERSION}  •  Windows", "brandVersion", align=Qt.AlignmentFlag.AlignHCenter)
         sb.addWidget(version_label)
         root.addWidget(sidebar)
 
@@ -205,11 +230,11 @@ class MainWindow(QMainWindow):
         main.setObjectName("mainArea")
         main_layout = QVBoxLayout(main)
         main_layout.setContentsMargins(28, 20, 24, 18)
-        main_layout.setSpacing(14)
+        main_layout.setSpacing(10)
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(10)
+        header.setSpacing(8)
         title_col = QVBoxLayout()
         title_col.setContentsMargins(0, 0, 0, 0)
         title_col.setSpacing(2)
@@ -220,33 +245,65 @@ class MainWindow(QMainWindow):
         header.addLayout(title_col, 1)
         header.addSpacing(4)
 
+        # Toggle Switch Standard / Pro đặt cạnh nút Quét lại
+        self.mode_toggle = ModeToggle(checked=self._mode == MODE_PRO)
+        self.mode_toggle.toggled.connect(self._on_mode_toggled)
+        header.addWidget(self.mode_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+
         self.refresh_btn = make_button(
             "Quét lại", "primaryButton", "refresh",
             tooltip="Quét lại toàn bộ thông tin phần cứng (F5)",
         )
         self.copy_btn = make_button(
             "Copy tất cả", "copyButton", "copy",
-            tooltip="Copy toàn bộ thông tin dạng văn bản để gửi cho người khác (Ctrl+Shift+C)",
+            tooltip="Copy toàn bộ thông tin dạng Markdown theo đúng chế độ đang xem (Ctrl+Shift+C)",
         )
-        self.txt_btn = make_button(
-            "Xuất TXT", "secondaryButton", "file_text",
-            tooltip="Lưu báo cáo văn bản (.txt) (Ctrl+S)",
+        self.export_btn = make_button(
+            "Xuất báo cáo", "secondaryButton", "download",
+            tooltip="Xuất báo cáo theo đúng chế độ đang xem (PNG, PDF trực quan, PDF văn bản, TXT, JSON)",
         )
-        self.json_btn = make_button(
-            "Xuất JSON", "secondaryButton", "braces",
-            tooltip="Lưu toàn bộ dữ liệu chi tiết (.json) (Ctrl+Shift+S)",
-        )
-        self.refresh_btn.setMinimumWidth(112)
-        self.copy_btn.setMinimumWidth(132)
-        self.txt_btn.setMinimumWidth(110)
-        self.json_btn.setMinimumWidth(114)
+        self.export_btn.setMinimumWidth(132)
+        self.refresh_btn.setMinimumWidth(102)
+        self.copy_btn.setMinimumWidth(114)
         self.refresh_btn.clicked.connect(self.start_scan)
         self.copy_btn.clicked.connect(self.copy_all)
-        self.txt_btn.clicked.connect(self.export_txt)
-        self.json_btn.clicked.connect(self.export_json)
-        for button in (self.refresh_btn, self.copy_btn, self.txt_btn, self.json_btn):
+
+        self.export_menu = QMenu(self)
+        self._act_png = self.export_menu.addAction(icon("image", "#C7D7EA", 16), "Ảnh PNG theo từng tab (full-height)")
+        self._act_visual_pdf = self.export_menu.addAction(icon("file_text", "#C7D7EA", 16), "PDF trực quan (Visual PDF)")
+        self._act_text_pdf = self.export_menu.addAction(icon("file_text", "#C7D7EA", 16), "PDF văn bản / bảng biểu (Text PDF)")
+        self.export_menu.addSeparator()
+        self._act_txt = self.export_menu.addAction(icon("file_text", "#C7D7EA", 16), "Văn bản TXT")
+        self._act_json = self.export_menu.addAction(icon("braces", "#C7D7EA", 16), "Dữ liệu JSON")
+        self._act_png.triggered.connect(self.export_images_png)
+        self._act_visual_pdf.triggered.connect(self.export_visual_pdf)
+        self._act_text_pdf.triggered.connect(self.export_text_pdf)
+        self._act_txt.triggered.connect(self.export_txt)
+        self._act_json.triggered.connect(self.export_json)
+        self.export_btn.setMenu(self.export_menu)
+
+        for button in (self.refresh_btn, self.copy_btn, self.export_btn):
             header.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
         main_layout.addLayout(header)
+
+        # --- Thanh tiến trình + thông báo trạng thái từng bước ---
+        self.progress_row = QWidget()
+        progress_layout = QHBoxLayout(self.progress_row)
+        progress_layout.setContentsMargins(0, 0, 0, 2)
+        progress_layout.setSpacing(10)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(6)
+        self.progress_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.progress_label = make_label("", "sectionHint")
+        self.progress_label.setMinimumWidth(280)
+        self.progress_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        progress_layout.addWidget(self.progress_bar, 1)
+        progress_layout.addWidget(self.progress_label, 0)
+        self.progress_row.hide()
+        main_layout.addWidget(self.progress_row)
 
         self.stack = QStackedWidget()
         self.loading_page = LoadingPage()
@@ -268,6 +325,9 @@ class MainWindow(QMainWindow):
         for sequence, callback in (
             ("F5", self.start_scan),
             ("Ctrl+Shift+C", self.copy_all),
+            ("Ctrl+Shift+I", self.export_images_png),
+            ("Ctrl+Shift+P", self.export_visual_pdf),
+            ("Ctrl+Shift+T", self.export_text_pdf),
             ("Ctrl+S", self.export_txt),
             ("Ctrl+Shift+S", self.export_json),
         ):
@@ -300,6 +360,25 @@ class MainWindow(QMainWindow):
             button.setChecked(nav_key == key)
 
     # ------------------------------------------------------------------
+    # Chế độ Standard / Pro
+    # ------------------------------------------------------------------
+    @Slot(bool)
+    def _on_mode_toggled(self, is_pro: bool) -> None:
+        mode = MODE_PRO if is_pro else MODE_STANDARD
+        if mode == self._mode:
+            return
+        self._mode = mode
+        try:
+            self._settings.setValue("mode", mode)
+        except Exception:
+            pass
+        if self._data is not None:
+            for page in self.pages.values():
+                page.set_mode(mode)
+            self.show_page(self._current_key)
+        self.toast.show_message(f"Đã chuyển sang chế độ {MODE_LABELS[mode]}", "info", 2200)
+
+    # ------------------------------------------------------------------
     # Trạng thái & quét dữ liệu
     # ------------------------------------------------------------------
     def _set_status(self, kind: str, title: str, line1: str | None = None, line2: str | None = None) -> None:
@@ -311,24 +390,39 @@ class MainWindow(QMainWindow):
         if line2 is not None:
             self.status_line2.setText(line2)
 
-    def _apply_scanning_state(self, scanning: bool) -> None:
+    def _set_progress(self, percent: int, message: str | None = None) -> None:
+        self.progress_bar.setValue(max(0, min(100, int(percent))))
+        if message is not None:
+            self.progress_label.setText(message)
+
+    def _show_progress(self, visible: bool, message: str | None = None) -> None:
+        self.progress_row.setVisible(visible)
+        if message is not None:
+            self.progress_label.setText(message)
+        if visible:
+            self.progress_bar.setValue(0)
+
+    def _apply_busy_state(self) -> None:
+        busy = self._scanning or self._exporting
         has_data = self._data is not None
-        self.refresh_btn.setEnabled(not scanning)
-        self.refresh_btn.setText("Đang quét..." if scanning else "Quét lại")
-        self.copy_btn.setEnabled(has_data and not scanning)
-        self.txt_btn.setEnabled(has_data and not scanning)
-        self.json_btn.setEnabled(has_data and not scanning)
+        self.refresh_btn.setEnabled(not busy)
+        self.refresh_btn.setText("Đang quét..." if self._scanning else "Quét lại")
+        self.mode_toggle.setEnabled(not busy)
+        self.copy_btn.setEnabled(has_data and not busy)
+        self.export_btn.setEnabled(has_data and not busy)
         for button in self.nav_buttons.values():
             button.setEnabled(has_data)
 
     def start_scan(self) -> None:
-        if self._scanning:
+        if self._scanning or self._exporting:
             return
         if self._thread is not None and self._thread.isRunning():
             return
         self._scanning = True
         self.toast.dismiss()
-        self._apply_scanning_state(True)
+        self._apply_busy_state()
+        self._show_progress(True, "Đang khởi tạo bộ thu thập thông tin...")
+        self._set_progress(0, "Đang khởi tạo bộ thu thập thông tin...")
         self._set_status("scan", "Đang quét...", "Đang đọc thông tin phần cứng...", "Vui lòng đợi trong giây lát")
         if self._data is None:
             self.loading_page.reset_loading()
@@ -352,6 +446,7 @@ class MainWindow(QMainWindow):
     @Slot(int, str)
     def _on_progress(self, percent: int, message: str) -> None:
         self.loading_page.set_progress(percent, message)
+        self._set_progress(percent, f"{percent}% • {message}")
         if self._scanning:
             self.status_line1.setText(f"{percent}%  •  {message}")
 
@@ -359,7 +454,7 @@ class MainWindow(QMainWindow):
     def _on_scan_finished(self, data: dict) -> None:
         self._data = data
         for page in self.pages.values():
-            page.update_data(data)
+            page.update_data(data, self._mode)
         self.loading_page.spinner.stop()
 
         meta = data.get("meta", {})
@@ -367,6 +462,8 @@ class MainWindow(QMainWindow):
         scan_secs = meta.get("scan_seconds")
         time_text = f"Thời gian: {scan_secs:.2f} giây" if scan_secs is not None else ""
         self._set_status("ready", "Sẵn sàng", f"Quét lúc {scan_clock}", time_text)
+        self._set_progress(100, "Hoàn tất quét phần cứng")
+        self.progress_row.setVisible(False)
 
         if self.stack.currentIndex() == 0:
             self.show_page("overview")
@@ -377,6 +474,7 @@ class MainWindow(QMainWindow):
     def _on_scan_failed(self, message: str) -> None:
         self.loading_page.show_error(message or "Đã xảy ra lỗi không xác định khi quét phần cứng.")
         self._set_status("error", "Quét thất bại", "Không thể hoàn tất quét phần cứng", "Nhấn “Thử lại” để quét lại")
+        self.progress_row.setVisible(False)
         if self._data is None:
             self.toast.dismiss()
             self._current_key = "overview"
@@ -390,35 +488,48 @@ class MainWindow(QMainWindow):
         self._scanning = False
         self._thread = None
         self._worker = None
-        self._apply_scanning_state(False)
+        self._apply_busy_state()
 
     # ------------------------------------------------------------------
-    # Copy & xuất file
+    # Copy (Markdown theo chế độ đang xem)
     # ------------------------------------------------------------------
     def copy_all(self) -> None:
         if not self._data:
             return
         try:
-            report = format_report(self._data)
+            report = format_markdown(self._data, self._mode)
             clipboard = QGuiApplication.clipboard()
             clipboard.setText(report)
-            self.toast.show_message("Đã copy toàn bộ thông tin vào clipboard")
+            self.toast.show_message(f"Đã copy Markdown ({MODE_LABELS[self._mode]}) vào clipboard")
         except Exception as exc:
             self.toast.show_message(f"Không thể copy: {exc}", "error", 3600)
 
-    def _default_export_path(self, extension: str) -> str:
+    # ------------------------------------------------------------------
+    # Xuất file
+    # ------------------------------------------------------------------
+    def _safe_hostname(self) -> str:
         meta = (self._data or {}).get("meta", {})
-        hostname = re.sub(r"[^A-Za-z0-9._-]+", "-", str(meta.get("hostname") or "may-tinh")).strip("-") or "may-tinh"
+        return re.sub(r"[^A-Za-z0-9._-]+", "-", str(meta.get("hostname") or "may-tinh")).strip("-") or "may-tinh"
+
+    def _default_export_path(self, extension: str, prefix: str = "cau-hinh") -> str:
+        meta = (self._data or {}).get("meta", {})
+        hostname = self._safe_hostname()
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         try:
             stamp = datetime.fromisoformat(meta.get("scanned_at", "")).strftime("%Y%m%d-%H%M%S")
         except (ValueError, TypeError):
             pass
         base_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
-        return str(Path(base_dir) / f"cau-hinh-{hostname}-{stamp}.{extension}")
+        return str(Path(base_dir) / f"{prefix}-{hostname}-{stamp}.{extension}")
+
+    def _default_pdf_path(self, kind: str) -> str:
+        hostname = self._safe_hostname()
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        tag = "Visual" if kind == EXPORT_VISUAL_PDF else "Text"
+        return str(reports_root() / f"{APP_NAME}_{tag}_{hostname}_{self._mode}_{stamp}.pdf")
 
     def export_txt(self) -> None:
-        if not self._data:
+        if not self._data or self._scanning or self._exporting:
             return
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -432,15 +543,16 @@ class MainWindow(QMainWindow):
         if not str(target).lower().endswith(".txt"):
             target = Path(str(target) + ".txt")
         try:
-            target.write_text(format_report(self._data), encoding="utf-8-sig")
+            target.write_text(format_report(self._data, self._mode), encoding="utf-8-sig")
         except OSError as exc:
             QMessageBox.critical(self, "Lỗi xuất file", f"Không thể ghi file:\n{exc}")
             self.toast.show_message("Xuất file TXT thất bại", "error")
             return
+        self._last_export_path = str(target)
         self.toast.show_message(f"Đã xuất TXT: {target.name}", "success", 3400)
 
     def export_json(self) -> None:
-        if not self._data:
+        if not self._data or self._scanning or self._exporting:
             return
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -459,7 +571,148 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Lỗi xuất file", f"Không thể ghi file:\n{exc}")
             self.toast.show_message("Xuất file JSON thất bại", "error")
             return
+        self._last_export_path = str(target)
         self.toast.show_message(f"Đã xuất JSON: {target.name}", "success", 3400)
+
+    def export_images_png(self) -> None:
+        if not self._data or self._scanning or self._exporting:
+            return
+        self._start_export(EXPORT_PNG)
+
+    def export_visual_pdf(self) -> None:
+        if not self._data or self._scanning or self._exporting:
+            return
+        try:
+            reports_root().mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Xuất PDF trực quan",
+            self._default_pdf_path(EXPORT_VISUAL_PDF),
+            "Tệp PDF (*.pdf)",
+        )
+        if not path:
+            return
+        target = Path(path)
+        if not str(target).lower().endswith(".pdf"):
+            target = Path(str(target) + ".pdf")
+        self._start_export(EXPORT_VISUAL_PDF, str(target))
+
+    def export_text_pdf(self) -> None:
+        if not self._data or self._scanning or self._exporting:
+            return
+        try:
+            reports_root().mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Xuất PDF văn bản / bảng biểu",
+            self._default_pdf_path(EXPORT_TEXT_PDF),
+            "Tệp PDF (*.pdf)",
+        )
+        if not path:
+            return
+        target = Path(path)
+        if not str(target).lower().endswith(".pdf"):
+            target = Path(str(target) + ".pdf")
+        self._start_export(EXPORT_TEXT_PDF, str(target))
+
+    def _start_export(self, kind: str, output_path: str | None = None) -> None:
+        if not self._data or self._scanning or self._exporting:
+            return
+        self._exporting = True
+        self._apply_busy_state()
+        self.toast.dismiss()
+        self._show_progress(True, "Đang chuẩn bị xuất báo cáo...")
+        self._set_progress(1, "Đang chuẩn bị xuất báo cáo...")
+        self._set_status("scan", "Đang xuất báo cáo...", "Đang chuẩn bị dữ liệu...", MODE_LABELS[self._mode])
+
+        images: list[tuple[str, str, bytes]] = []
+        if kind in (EXPORT_PNG, EXPORT_VISUAL_PDF):
+            self._set_progress(2, "Đang chụp ảnh full-height các tab...")
+            QApplication.processEvents()
+            try:
+                images = capture_all_pages(self.stack, self.pages, progress_cb=self._on_capture_progress)
+            except Exception as exc:
+                self._exporting = False
+                self._apply_busy_state()
+                self.progress_row.setVisible(False)
+                self.toast.show_message(f"Không thể chụp ảnh giao diện: {exc}", "error", 4000)
+                self._set_status("error", "Xuất thất bại", "Không thể chụp ảnh giao diện", str(exc))
+                return
+            self._set_progress(33, "Đang khởi tạo tệp xuất...")
+
+        job: dict[str, Any] = {
+            "kind": kind,
+            "data": self._data,
+            "mode": self._mode,
+            "images": images,
+        }
+        if kind == EXPORT_PNG:
+            try:
+                reports_root().mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+            job["output_dir"] = str(reports_root() / images_folder_name(datetime.now()))
+        else:
+            job["output_path"] = str(output_path)
+
+        self._export_thread = QThread(self)
+        self._export_worker = ExportWorker(job)
+        self._export_worker.moveToThread(self._export_thread)
+        self._export_thread.started.connect(self._export_worker.run)
+        self._export_worker.progress.connect(self._on_export_progress)
+        self._export_worker.finished.connect(self._on_export_finished)
+        self._export_worker.failed.connect(self._on_export_failed)
+        self._export_worker.finished.connect(self._export_thread.quit)
+        self._export_worker.failed.connect(self._export_thread.quit)
+        self._export_worker.finished.connect(self._export_worker.deleteLater)
+        self._export_worker.failed.connect(self._export_worker.deleteLater)
+        self._export_thread.finished.connect(self._on_export_thread_finished)
+        self._export_thread.finished.connect(self._export_thread.deleteLater)
+        self._export_thread.start()
+
+    def _on_capture_progress(self, index: int, total: int, title: str) -> None:
+        self._set_progress(2 + int(29 * index / max(1, total)), f"Đang chụp tab {title} ({index}/{total})...")
+        QApplication.processEvents()
+
+    @Slot(int, str)
+    def _on_export_progress(self, percent: int, message: str) -> None:
+        self._set_progress(percent, message)
+        if self._exporting:
+            self.status_line1.setText(f"{percent}%  •  {message}")
+
+    @Slot(dict)
+    def _on_export_finished(self, result: dict) -> None:
+        kind = result.get("kind")
+        path = str(result.get("path") or "")
+        self._last_export_path = path
+        mode_label = MODE_LABELS.get(result.get("mode") or self._mode, "")
+        if kind == EXPORT_PNG:
+            count = result.get("count", 0)
+            self._set_progress(100, "Hoàn tất xuất ảnh PNG")
+            self._set_status("ready", "Xuất ảnh PNG thành công", f"{count} ảnh ({mode_label})", path)
+            self.toast.show_message(f"Đã xuất {count} ảnh PNG vào {Path(path).name}", "success", 3600)
+        else:
+            name = Path(path).name
+            self._set_progress(100, "Hoàn tất xuất PDF")
+            self._set_status("ready", "Xuất PDF thành công", f"{name} ({mode_label})", path)
+            self.toast.show_message(f"Đã xuất PDF: {name}", "success", 3600)
+
+    @Slot(str)
+    def _on_export_failed(self, message: str) -> None:
+        self._set_status("error", "Xuất báo cáo thất bại", "Không thể tạo tệp xuất", message)
+        self.toast.show_message(f"Xuất báo cáo thất bại: {message}", "error", 4200)
+
+    @Slot()
+    def _on_export_thread_finished(self) -> None:
+        self._exporting = False
+        self._export_thread = None
+        self._export_worker = None
+        self._apply_busy_state()
+        self.progress_row.setVisible(False)
 
     # ------------------------------------------------------------------
     # Sự kiện cửa sổ
@@ -470,8 +723,21 @@ class MainWindow(QMainWindow):
             self.toast.reposition()
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        thread = self._thread
-        if thread is not None and thread.isRunning():
-            thread.quit()
-            thread.wait(8000)
+        for attr_thread in ("_thread", "_export_thread"):
+            thread = getattr(self, attr_thread, None)
+            if thread is not None and thread.isRunning():
+                thread.quit()
+                if not thread.wait(8000):
+                    try:
+                        thread.terminate()
+                        thread.wait(1000)
+                    except Exception:
+                        pass
+        guard = getattr(self, "instance_guard", None)
+        if guard is not None:
+            try:
+                guard.release()
+            except Exception:
+                pass
+            self.instance_guard = None
         super().closeEvent(event)
