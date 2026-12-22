@@ -141,14 +141,6 @@ def _fmt_slots(mem: dict[str, Any]) -> str:
     return f"{used} khe đang cắm (chưa rõ tổng số khe)"
 
 
-def _fmt_volume_line(vol: dict[str, Any]) -> list[tuple[str, str]]:
-    return [
-        ("Tổng dung lượng", fmt_bytes_auto(vol.get("size_bytes"))),
-        ("Còn trống (Free space)", fmt_bytes_auto(vol.get("free_bytes"))),
-        ("Đã dùng", f"{fmt_percent(vol.get('used_percent'))} (thanh tiến trình)"),
-    ]
-
-
 def _fmt_upgrade_rows(upgrade: dict[str, Any]) -> list[tuple[str, str]]:
     if not upgrade:
         return [("Chipset", UNKNOWN), ("Nhận định", "Không có dữ liệu phân tích bo mạch chủ.")]
@@ -173,9 +165,14 @@ def _fmt_upgrade_rows(upgrade: dict[str, Any]) -> list[tuple[str, str]]:
 def build_report_sections(data: dict[str, Any], mode: str = MODE_PRO) -> list[dict[str, Any]]:
     """Trả về danh sách section: ``{"title": str, "rows": [(label, value), ...]}``.
 
-    Standard chỉ gồm các trường tóm tắt theo yêu cầu; Pro gồm toàn bộ thông số.
+    - ``standard``: toàn bộ thông số cơ bản như bản v1.0.0 (đầy đủ các mục, từng khe RAM,
+      từng ổ cứng, BIOS, OS, thông tin máy).
+    - ``pro``: như Standard, bổ sung các chỉ số chuyên sâu mới của v1.1.0: Boost Clock,
+      tập lệnh CPU, ảo hóa firmware, kênh bộ nhớ, XMP/EXPO, CAS Latency, serial RAM/ổ cứng,
+      Khuyến nghị nâng cấp (chipset/VRM/PSU), S.M.A.R.T và tần số quét.
     """
     mode = MODE_PRO if mode == MODE_PRO else MODE_STANDARD
+    pro = mode == MODE_PRO
     meta = data.get("meta") or {}
     system = data.get("system") or {}
     cpu = data.get("cpu") or {}
@@ -187,70 +184,59 @@ def build_report_sections(data: dict[str, Any], mode: str = MODE_PRO) -> list[di
     sections: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------------ CPU
-    if mode == MODE_STANDARD:
-        sections.append({
-            "title": "CPU",
-            "rows": [
-                ("Tên model", nz(cpu.get("name"))),
-                ("Nhân / Luồng", f"{nz(cpu.get('cores'))} nhân / {nz(cpu.get('threads'))} luồng"),
-                ("Xung nhịp hiện tại", fmt_speed(cpu.get("current_clock_mhz"))),
-            ],
-        })
+    cpu_rows: list[tuple[str, str]] = [
+        ("Tên đầy đủ", nz(cpu.get("name"))),
+        ("Hãng sản xuất", nz(cpu.get("manufacturer"))),
+        ("Kiến trúc", nz(cpu.get("architecture"))),
+        ("Mô tả / mã hiệu", nz(cpu.get("description"))),
+        ("Nhân / Luồng", f"{nz(cpu.get('cores'))} nhân / {nz(cpu.get('threads'))} luồng"),
+        ("Socket", nz(cpu.get("socket"))),
+        ("Xung nhịp cơ bản", fmt_speed(cpu.get("base_clock_mhz"))),
+    ]
+    if pro:
+        cpu_rows.append(("Xung nhịp Boost", _fmt_boost(cpu)))
+    cpu_rows.extend([
+        ("Xung nhịp tối đa (WMI)", fmt_speed(cpu.get("max_clock_mhz"))),
+        ("Xung nhịp hiện tại", fmt_speed(cpu.get("current_clock_mhz"))),
+        ("Bộ nhớ đệm L2", fmt_cache(cpu.get("l2_cache_kb"))),
+        ("Bộ nhớ đệm L3", fmt_cache(cpu.get("l3_cache_kb"))),
+        ("Số CPU vật lý", nz(cpu.get("processors"))),
+    ])
+    if pro:
+        cpu_rows.append(("Tập lệnh hỗ trợ", _fmt_instruction_sets(cpu)))
+        cpu_rows.append(("Ảo hóa phần cứng (Firmware)", _fmt_virtualization(cpu.get("virtualization"))))
     else:
-        sections.append({
-            "title": "CPU",
-            "rows": [
-                ("Tên đầy đủ", nz(cpu.get("name"))),
-                ("Hãng sản xuất", nz(cpu.get("manufacturer"))),
-                ("Kiến trúc", nz(cpu.get("architecture"))),
-                ("Mô tả / mã hiệu", nz(cpu.get("description"))),
-                ("Nhân / Luồng", f"{nz(cpu.get('cores'))} nhân / {nz(cpu.get('threads'))} luồng"),
-                ("Socket", nz(cpu.get("socket"))),
-                ("Xung nhịp cơ bản", fmt_speed(cpu.get("base_clock_mhz"))),
-                ("Xung nhịp Boost", _fmt_boost(cpu)),
-                ("Xung nhịp hiện tại", fmt_speed(cpu.get("current_clock_mhz"))),
-                ("Bộ nhớ đệm L2", fmt_cache(cpu.get("l2_cache_kb"))),
-                ("Bộ nhớ đệm L3", fmt_cache(cpu.get("l3_cache_kb"))),
-                ("Số CPU vật lý", nz(cpu.get("processors"))),
-                ("Tập lệnh hỗ trợ", _fmt_instruction_sets(cpu)),
-                ("Ảo hóa phần cứng (Firmware)", _fmt_virtualization(cpu.get("virtualization"))),
-                ("SLAT", fmt_bool(cpu.get("slat"))),
-                ("Processor ID", nz(cpu.get("processor_id"))),
-                ("Phiên bản", nz(cpu.get("version"))),
-            ],
-        })
+        cpu_rows.append(("Ảo hóa (VT-x / AMD-V)", fmt_bool(cpu.get("virtualization"))))
+    cpu_rows.extend([
+        ("SLAT", fmt_bool(cpu.get("slat"))),
+        ("Processor ID", nz(cpu.get("processor_id"))),
+        ("Phiên bản", nz(cpu.get("version"))),
+    ])
+    sections.append({"title": "CPU", "rows": cpu_rows})
 
     # ------------------------------------------------------- Mainboard / BIOS
-    if mode == MODE_STANDARD:
-        sections.append({
-            "title": "Mainboard",
-            "rows": [
-                ("Hãng sản xuất", nz(board.get("manufacturer"))),
-                ("Model sản phẩm", nz(board.get("product"))),
-            ],
-        })
-    else:
-        bios_date = board.get("bios_date") or ""
-        age = f" (cách đây {board.get('bios_age_text')})" if board.get("bios_age_text") else ""
-        sys_name = join_nonempty([board.get("system_manufacturer") or "", board.get("system_model") or ""]) or "Máy tự lắp / OEM"
-        sections.append({
-            "title": "Mainboard & BIOS",
-            "rows": [
-                ("Hãng sản xuất", nz(board.get("manufacturer"))),
-                ("Model sản phẩm", nz(board.get("product"))),
-                ("Phiên bản bo mạch", nz(board.get("version"))),
-                ("Loại máy", nz(board.get("pc_system_type"))),
-                ("Hãng / Model hệ thống", sys_name),
-                ("Tên máy (Hostname)", nz(meta.get("hostname") or system.get("hostname"))),
-                ("Domain / Workgroup", nz(board.get("domain") or system.get("domain"))),
-                ("Hãng BIOS", nz(board.get("bios_vendor"))),
-                ("Phiên bản BIOS", nz(board.get("bios_version"))),
-                ("Ngày phát hành BIOS (YYYY-MM-DD)", f"{bios_date}{age}" if bios_date else UNKNOWN),
-                ("Phiên bản SMBIOS", nz(board.get("smbios_version"))),
-                ("Tên BIOS", nz(board.get("bios_name"))),
-                ("Phiên bản đầy đủ", nz(board.get("bios_version_raw"))),
-            ],
-        })
+    bios_date = board.get("bios_date") or ""
+    age = f" (cách đây {board.get('bios_age_text')})" if board.get("bios_age_text") else ""
+    sys_name = join_nonempty([board.get("system_manufacturer") or "", board.get("system_model") or ""]) or "Máy tự lắp / OEM"
+    sections.append({
+        "title": "Mainboard & BIOS",
+        "rows": [
+            ("Hãng sản xuất", nz(board.get("manufacturer"))),
+            ("Model sản phẩm", nz(board.get("product"))),
+            ("Phiên bản bo mạch", nz(board.get("version"))),
+            ("Loại máy", nz(board.get("pc_system_type"))),
+            ("Hãng / Model hệ thống", sys_name),
+            ("Tên máy (Hostname)", nz(meta.get("hostname") or system.get("hostname"))),
+            ("Domain / Workgroup", nz(board.get("domain") or system.get("domain"))),
+            ("Hãng BIOS", nz(board.get("bios_vendor"))),
+            ("Phiên bản BIOS", nz(board.get("bios_version"))),
+            ("Ngày phát hành BIOS (YYYY-MM-DD)", f"{bios_date}{age}" if bios_date else UNKNOWN),
+            ("Phiên bản SMBIOS", nz(board.get("smbios_version"))),
+            ("Tên BIOS", nz(board.get("bios_name"))),
+            ("Phiên bản đầy đủ", nz(board.get("bios_version_raw"))),
+        ],
+    })
+    if pro:
         sections.append({
             "title": "Khuyến nghị nâng cấp (Upgrade Recommendation)",
             "rows": _fmt_upgrade_rows(board.get("upgrade") or {}),
@@ -263,56 +249,49 @@ def build_report_sections(data: dict[str, Any], mode: str = MODE_PRO) -> list[di
         speed_bits.append(f"{fmt_speed(mem.get('configured_speed_mhz'))} (đang chạy)")
     if mem.get("rated_speed_mhz"):
         speed_bits.append(f"{fmt_speed(mem.get('rated_speed_mhz'))} (danh định)")
-    if mode == MODE_STANDARD:
-        sections.append({
-            "title": "RAM",
-            "rows": [
-                ("Tổng dung lượng", fmt_mem(mem.get("total_bytes"))),
-                ("Khe cắm", _fmt_slots(mem)),
-                ("Tốc độ Bus đang chạy", fmt_speed(mem.get("configured_speed_mhz"))),
-            ],
-        })
+    xmp = mem.get("xmp") or {}
+    ecc = mem.get("ecc")
+    ecc_text = "Không hỗ trợ (None)" if ecc == "None" else nz(ecc)
+    ram_rows: list[tuple[str, str]] = [
+        ("Tổng dung lượng", fmt_mem(mem.get("total_bytes"))),
+        ("Khe cắm", _fmt_slots(mem)),
+        ("Loại RAM", ram_type),
+        ("Bus đang chạy (ConfiguredClockSpeed)", fmt_speed(mem.get("configured_speed_mhz"))),
+        ("Bus thiết kế / danh định (Speed)", fmt_speed(mem.get("rated_speed_mhz"))),
+    ]
+    if pro:
+        ram_rows.append(("Cấu hình kênh bộ nhớ", nz(mem.get("channel")) + (f" — {mem.get('channel_detail')}" if mem.get("channel_detail") else "")))
+    ram_rows.append(("ECC", ecc_text))
+    if pro:
+        ram_rows.append(("CAS Latency", f"{mem.get('cas_latency')} (CL)" if mem.get("cas_latency") else f"{UNKNOWN} — {mem.get('cas_latency_note') or ''}".strip(" —")))
+        ram_rows.append(("Trạng thái XMP / EXPO", nz(xmp.get("text"))))
+    ram_rows.append(("Dung lượng tối đa hỗ trợ", fmt_mem(mem.get("max_capacity_bytes"))))
+    sections.append({"title": "RAM", "rows": ram_rows})
+    modules = mem.get("modules") or []
+    if modules:
+        for mod in modules:
+            rows = [
+                ("Hãng sản xuất", nz(mod.get("manufacturer"))),
+                ("Part Number", nz(mod.get("part_number"))),
+            ]
+            if pro:
+                rows.append(("Serial Number", nz(mod.get("serial_number"))))
+            rows.extend([
+                ("Dung lượng", fmt_mem(mod.get("capacity_bytes"))),
+                ("Tốc độ đang chạy", fmt_speed(mod.get("configured_speed_mhz"))),
+                ("Tốc độ danh định", fmt_speed(mod.get("speed_mhz"))),
+                ("Loại RAM", nz(mod.get("memory_type"))),
+                ("Định dạng", nz(mod.get("form_factor_label") or mod.get("form_factor"))),
+                ("Điện áp", f"{mod.get('voltage_v'):.2f} V" if mod.get("voltage_v") else UNKNOWN),
+                ("Độ rộng bus", f"{mod.get('data_width')}-bit" if mod.get("data_width") else UNKNOWN),
+                ("Bank", nz(mod.get("bank"))),
+            ])
+            sections.append({"title": f"RAM — Khe {mod.get('slot')}", "rows": rows})
     else:
-        xmp = mem.get("xmp") or {}
-        ecc = mem.get("ecc")
-        ecc_text = "Không hỗ trợ (None)" if ecc == "None" else nz(ecc)
         sections.append({
-            "title": "RAM",
-            "rows": [
-                ("Tổng dung lượng", fmt_mem(mem.get("total_bytes"))),
-                ("Khe cắm", _fmt_slots(mem)),
-                ("Loại RAM", ram_type),
-                ("Bus đang chạy (ConfiguredClockSpeed)", fmt_speed(mem.get("configured_speed_mhz"))),
-                ("Bus thiết kế / danh định (Speed)", fmt_speed(mem.get("rated_speed_mhz"))),
-                ("Cấu hình kênh bộ nhớ", nz(mem.get("channel")) + (f" — {mem.get('channel_detail')}" if mem.get("channel_detail") else "")),
-                ("ECC", ecc_text),
-                ("CAS Latency", f"{mem.get('cas_latency')} (CL)" if mem.get("cas_latency") else f"{UNKNOWN} — {mem.get('cas_latency_note') or ''}".strip(" —")),
-                ("Trạng thái XMP / EXPO", nz(xmp.get("text"))),
-                ("Dung lượng tối đa hỗ trợ", fmt_mem(mem.get("max_capacity_bytes"))),
-            ],
+            "title": "RAM — Chi tiết từng khe",
+            "rows": [("Chi tiết khe cắm", "Không đọc được dữ liệu Win32_PhysicalMemory")],
         })
-        modules = mem.get("modules") or []
-        if modules:
-            for mod in modules:
-                rows = [
-                    ("Hãng sản xuất", nz(mod.get("manufacturer"))),
-                    ("Part Number", nz(mod.get("part_number"))),
-                    ("Serial Number", nz(mod.get("serial_number"))),
-                    ("Dung lượng", fmt_mem(mod.get("capacity_bytes"))),
-                    ("Tốc độ đang chạy", fmt_speed(mod.get("configured_speed_mhz"))),
-                    ("Tốc độ danh định", fmt_speed(mod.get("speed_mhz"))),
-                    ("Loại RAM", nz(mod.get("memory_type"))),
-                    ("Định dạng", nz(mod.get("form_factor_label") or mod.get("form_factor"))),
-                    ("Điện áp", f"{mod.get('voltage_v'):.2f} V" if mod.get("voltage_v") else UNKNOWN),
-                    ("Độ rộng bus", f"{mod.get('data_width')}-bit" if mod.get("data_width") else UNKNOWN),
-                    ("Bank", nz(mod.get("bank"))),
-                ]
-                sections.append({"title": f"RAM — Khe {mod.get('slot')}", "rows": rows})
-        else:
-            sections.append({
-                "title": "RAM — Chi tiết từng khe",
-                "rows": [("Chi tiết khe cắm", "Không đọc được dữ liệu Win32_PhysicalMemory")],
-            })
 
     # ------------------------------------------------------------------ GPU
     if not gpus:
@@ -321,70 +300,63 @@ def build_report_sections(data: dict[str, Any], mode: str = MODE_PRO) -> list[di
             "rows": [("Trạng thái", "Không có dữ liệu card đồ họa")],
         })
     for idx, gpu in enumerate(gpus, start=1):
-        if mode == MODE_STANDARD:
-            rows = [
-                ("Tên card đồ họa", nz(gpu.get("name"))),
-                ("Dung lượng VRAM", fmt_mem(gpu.get("vram_bytes"))),
-            ]
-        else:
-            refresh = gpu.get("refresh_rate_hz")
-            driver = gpu_driver_text(gpu)
-            rows = [
-                ("Model GPU", nz(gpu.get("name"))),
-                ("Loại card", nz(gpu.get("type_label"))),
-                ("Hãng sản xuất", nz(gpu.get("vendor_raw") or gpu.get("vendor"))),
-                ("Dung lượng VRAM", fmt_mem(gpu.get("vram_bytes"))),
-                ("Driver Version (WMI)", nz(gpu.get("driver_version"))),
-                ("Driver hãng", nz(gpu.get("vendor_driver_version"))),
-                ("Driver tổng hợp", driver),
-                ("Ngày phát hành driver", fmt_date(gpu.get("driver_date")) if gpu.get("driver_date") else UNKNOWN),
-                ("Độ phân giải hiện tại", nz(gpu.get("resolution"))),
-                ("Tần số quét", f"{refresh} Hz" if refresh else UNKNOWN),
-                ("Trạng thái", nz(gpu.get("status"))),
-                ("Bộ xử lý đồ họa", nz(gpu.get("video_processor"))),
-                ("PNP Device ID", nz(gpu.get("pnp_device_id"))),
-            ]
+        refresh = gpu.get("refresh_rate_hz")
+        driver = gpu_driver_text(gpu)
+        rows = [
+            ("Model GPU", nz(gpu.get("name"))),
+            ("Loại card", nz(gpu.get("type_label"))),
+            ("Hãng sản xuất", nz(gpu.get("vendor_raw") or gpu.get("vendor"))),
+            ("Dung lượng VRAM", fmt_mem(gpu.get("vram_bytes"))),
+            ("Driver Version (WMI)", nz(gpu.get("driver_version"))),
+            ("Driver hãng", nz(gpu.get("vendor_driver_version"))),
+            ("Driver tổng hợp", driver),
+            ("Ngày phát hành driver", fmt_date(gpu.get("driver_date")) if gpu.get("driver_date") else UNKNOWN),
+            ("Độ phân giải hiện tại", nz(gpu.get("resolution"))),
+        ]
+        if pro:
+            rows.append(("Tần số quét", f"{refresh} Hz" if refresh else UNKNOWN))
+        rows.extend([
+            ("Trạng thái", nz(gpu.get("status"))),
+            ("Bộ xử lý đồ họa", nz(gpu.get("video_processor"))),
+            ("PNP Device ID", nz(gpu.get("pnp_device_id"))),
+        ])
         title = "Card đồ họa (GPU)" if len(gpus) == 1 else f"Card đồ họa (GPU) — Card {idx}"
         sections.append({"title": title, "rows": rows})
 
     # -------------------------------------------------------------- Storage
     vols = all_volumes(data)
-    if mode == MODE_STANDARD:
-        if vols:
-            for vol in vols:
-                label = vol.get("label") or ""
-                title = f"Ổ đĩa {vol.get('letter')}" + (f" — {label}" if label else "")
-                rows = _fmt_volume_line(vol)
-                sections.append({"title": title, "rows": rows})
-        else:
-            sections.append({"title": "Ổ đĩa & phân vùng", "rows": [("Phân vùng", "Không có dữ liệu phân vùng ổ đĩa")]})
-    else:
-        summary_rows = [
-            ("Số ổ cứng vật lý", f"{st.get('disk_count', 0)} ổ ({st.get('ssd_count', 0)} SSD, {st.get('hdd_count', 0)} HDD, {st.get('nvme_count', 0)} NVMe)"),
-            ("Tổng dung lượng ổ", fmt_bytes_auto(st.get("total_disk_bytes"))),
-            ("Tổng dung lượng phân vùng", fmt_bytes_auto(st.get("volumes_total_bytes"))),
-            ("Đã dùng", fmt_bytes_auto(st.get("volumes_used_bytes"))),
-            ("Còn trống", fmt_bytes_auto(st.get("volumes_free_bytes"))),
+    summary_rows = [
+        ("Số ổ cứng vật lý", f"{st.get('disk_count', 0)} ổ ({st.get('ssd_count', 0)} SSD, {st.get('hdd_count', 0)} HDD, {st.get('nvme_count', 0)} NVMe)"),
+        ("Tổng dung lượng ổ", fmt_bytes_auto(st.get("total_disk_bytes"))),
+        ("Tổng dung lượng phân vùng", fmt_bytes_auto(st.get("volumes_total_bytes"))),
+        ("Đã dùng", fmt_bytes_auto(st.get("volumes_used_bytes"))),
+        ("Còn trống", fmt_bytes_auto(st.get("volumes_free_bytes"))),
+    ]
+    sections.append({"title": "Lưu trữ — Tổng quan", "rows": summary_rows})
+    disks = st.get("disks") or []
+    if not disks:
+        sections.append({"title": "Ổ cứng vật lý", "rows": [("Trạng thái", "Không có dữ liệu ổ cứng vật lý")]})
+    sys_disk = system_disk(data)
+    for idx, disk in enumerate(disks, start=1):
+        smart = disk.get("smart") or {}
+        media_text = nz(disk.get("media_type"))
+        if disk.get("spindle_speed_rpm"):
+            media_text += f" • {disk.get('spindle_speed_rpm')} RPM"
+        rows = [
+            ("Model", nz(disk.get("model"))),
+            ("Dung lượng", fmt_bytes_auto(disk.get("size_bytes"))),
+            ("Loại ổ", media_text),
+            ("Chuẩn giao tiếp", nz(disk.get("interface_label"))),
         ]
-        sections.append({"title": "Lưu trữ — Tổng quan", "rows": summary_rows})
-        disks = st.get("disks") or []
-        if not disks:
-            sections.append({"title": "Ổ cứng vật lý", "rows": [("Trạng thái", "Không có dữ liệu ổ cứng vật lý")]})
-        sys_disk = system_disk(data)
-        for idx, disk in enumerate(disks, start=1):
-            smart = disk.get("smart") or {}
-            media_text = nz(disk.get("media_type"))
-            if disk.get("spindle_speed_rpm"):
-                media_text += f" • {disk.get('spindle_speed_rpm')} RPM"
-            rows = [
-                ("Model", nz(disk.get("model"))),
-                ("Dung lượng", fmt_bytes_auto(disk.get("size_bytes"))),
-                ("Loại ổ", media_text),
-                ("Chuẩn giao tiếp", nz(disk.get("interface_label"))),
-                ("Serial Number", nz(disk.get("serial_number"))),
-                ("Firmware", nz(disk.get("firmware"))),
-                ("Sức khỏe (Health Status)", nz(disk.get("health_label"))),
-                ("Số phân vùng", nz(disk.get("partitions_reported") if disk.get("partitions_reported") is not None else len(disk.get("volumes") or []))),
+        if pro:
+            rows.append(("Serial Number", nz(disk.get("serial_number"))))
+        rows.extend([
+            ("Firmware", nz(disk.get("firmware"))),
+            ("Sức khỏe (Health Status)", nz(disk.get("health_label"))),
+            ("Số phân vùng", nz(disk.get("partitions_reported") if disk.get("partitions_reported") is not None else len(disk.get("volumes") or []))),
+        ])
+        if pro:
+            rows.extend([
                 ("S.M.A.R.T — Power-On Hours", _fmt_hours(smart.get("power_on_hours"))),
                 ("S.M.A.R.T — TBW (tổng dung lượng đã ghi)", _fmt_tbw(smart.get("tbw_estimated_tb") if smart.get("tbw_estimated_tb") is not None else disk.get("tbw_estimated_tb"))),
                 ("S.M.A.R.T — % Health Status", _fmt_health_percent(smart.get("health_percent"), disk.get("health_label"))),
@@ -392,77 +364,67 @@ def build_report_sections(data: dict[str, Any], mode: str = MODE_PRO) -> list[di
                 ("S.M.A.R.T — Wear (mức mòn)", _fmt_wear(smart.get("wear_percent"))),
                 ("Chu kỳ khởi động / tải đầu đọc", f"{_fmt_cycles(smart.get('start_stop_cycles'))} / {_fmt_cycles(smart.get('load_unload_cycles'))}"),
                 ("Lỗi đọc / ghi (chưa sửa)", f"{_fmt_cycles(smart.get('read_errors_uncorrected'))} / {_fmt_cycles(smart.get('write_errors_uncorrected'))}"),
-            ]
-            for vol in disk.get("volumes") or []:
-                label = f" [{vol.get('label')}]" if vol.get("label") else ""
-                fs = f" ({vol.get('filesystem')})" if vol.get("filesystem") else ""
-                rows.append((
-                    f"Phân vùng {vol.get('letter')}{label}{fs}",
-                    f"{fmt_bytes_auto(vol.get('size_bytes'))} • còn trống {fmt_bytes_auto(vol.get('free_bytes'))} "
-                    f"• đã dùng {fmt_percent(vol.get('used_percent'))}",
-                ))
-            marker = " (chứa hệ điều hành)" if disk is sys_disk else ""
-            sections.append({"title": f"Ổ cứng #{idx}{marker} — {nz(disk.get('model'))}", "rows": rows})
-        if not disks and vols:
-            for vol in vols:
-                sections.append({
-                    "title": f"Phân vùng {vol.get('letter')}",
-                    "rows": [
-                        ("Nhãn", nz(vol.get("label"))),
-                        ("Hệ thống tệp", nz(vol.get("filesystem"))),
-                        ("Tổng dung lượng", fmt_bytes_auto(vol.get("size_bytes"))),
-                        ("Còn trống", fmt_bytes_auto(vol.get("free_bytes"))),
-                        ("Đã dùng", fmt_percent(vol.get("used_percent"))),
-                    ],
-                })
+            ])
+        for vol in disk.get("volumes") or []:
+            label = f" [{vol.get('label')}]" if vol.get("label") else ""
+            fs = f" ({vol.get('filesystem')})" if vol.get("filesystem") else ""
+            rows.append((
+                f"Phân vùng {vol.get('letter')}{label}{fs}",
+                f"{fmt_bytes_auto(vol.get('size_bytes'))} • còn trống {fmt_bytes_auto(vol.get('free_bytes'))} "
+                f"• đã dùng {fmt_percent(vol.get('used_percent'))}",
+            ))
+        marker = " (chứa hệ điều hành)" if disk is sys_disk else ""
+        sections.append({"title": f"Ổ cứng #{idx}{marker} — {nz(disk.get('model'))}", "rows": rows})
+    if not disks and vols:
+        for vol in vols:
+            sections.append({
+                "title": f"Phân vùng {vol.get('letter')}",
+                "rows": [
+                    ("Nhãn", nz(vol.get("label"))),
+                    ("Hệ thống tệp", nz(vol.get("filesystem"))),
+                    ("Tổng dung lượng", fmt_bytes_auto(vol.get("size_bytes"))),
+                    ("Còn trống", fmt_bytes_auto(vol.get("free_bytes"))),
+                    ("Đã dùng", fmt_percent(vol.get("used_percent"))),
+                ],
+            })
 
     # ------------------------------------------------------------------- OS
-    if mode == MODE_STANDARD:
-        sections.append({
-            "title": "Hệ điều hành",
-            "rows": [
-                ("Phiên bản Windows", os_full_name(os_info)),
-                ("Build number", nz(os_info.get("build_full"))),
-                ("Kiến trúc", nz(os_info.get("architecture"))),
-            ],
-        })
-    else:
-        boot_text = fmt_datetime(os_info.get("last_boot"))
-        if os_info.get("uptime_text"):
-            boot_text += f" (đã hoạt động {os_info.get('uptime_text')})"
-        sections.append({
-            "title": "Hệ điều hành",
-            "rows": [
-                ("Tên hệ điều hành", os_full_name(os_info)),
-                ("Phiên bản (DisplayVersion)", nz(os_info.get("display_version"))),
-                ("Build đầy đủ", nz(os_info.get("build_full"))),
-                ("Số hiệu phiên bản", nz(os_info.get("version"))),
-                ("Kiến trúc", nz(os_info.get("architecture"))),
-                ("Ấn bản (Edition ID)", nz(os_info.get("edition_id"))),
-                ("Ngày cài đặt", fmt_date(os_info.get("install_date")) if os_info.get("install_date") else UNKNOWN),
-                ("Khởi động gần nhất", boot_text),
-                ("Thời gian hoạt động", nz(os_info.get("uptime_text"))),
-                ("Loại cài đặt", nz(os_info.get("installation_type"))),
-                ("Thư mục Windows", nz(os_info.get("windows_directory"))),
-                ("Ổ hệ thống", nz(os_info.get("system_drive"))),
-                ("Người dùng hiện tại", nz(meta.get("username"))),
-                ("Tên máy", nz(meta.get("hostname"))),
-            ],
-        })
-        source_text = "PowerShell / WMI" if meta.get("source") == "powershell" else "Dự phòng (psutil & registry)"
-        machine_rows = [
-            ("Tên máy (Computer Name)", nz(system.get("hostname") or meta.get("hostname"))),
-            ("Người dùng (User)", nz(meta.get("username"))),
-            ("Hãng / Model hệ thống", join_nonempty([system.get("manufacturer") or "", system.get("model") or ""]) or "Máy tự lắp / OEM"),
-            ("Loại máy", nz(system.get("pc_system_type") or board.get("pc_system_type"))),
-            ("Nguồn dữ liệu", source_text),
-            ("Thời gian quét", fmt_scan_time(meta.get("scanned_at"))),
-            ("Ứng dụng", f"{APP_NAME} v{VERSION}"),
-            ("Chế độ báo cáo", MODE_LABELS[MODE_PRO]),
-        ]
-        for warning in meta.get("warnings") or []:
-            machine_rows.append(("Lưu ý khi quét", str(warning)))
-        sections.append({"title": "Thông tin máy", "rows": machine_rows})
+    boot_text = fmt_datetime(os_info.get("last_boot"))
+    if os_info.get("uptime_text"):
+        boot_text += f" (đã hoạt động {os_info.get('uptime_text')})"
+    sections.append({
+        "title": "Hệ điều hành",
+        "rows": [
+            ("Tên hệ điều hành", os_full_name(os_info)),
+            ("Phiên bản (DisplayVersion)", nz(os_info.get("display_version"))),
+            ("Build đầy đủ", nz(os_info.get("build_full"))),
+            ("Số hiệu phiên bản", nz(os_info.get("version"))),
+            ("Kiến trúc", nz(os_info.get("architecture"))),
+            ("Ấn bản (Edition ID)", nz(os_info.get("edition_id"))),
+            ("Ngày cài đặt", fmt_date(os_info.get("install_date")) if os_info.get("install_date") else UNKNOWN),
+            ("Khởi động gần nhất", boot_text),
+            ("Thời gian hoạt động", nz(os_info.get("uptime_text"))),
+            ("Loại cài đặt", nz(os_info.get("installation_type"))),
+            ("Thư mục Windows", nz(os_info.get("windows_directory"))),
+            ("Ổ hệ thống", nz(os_info.get("system_drive"))),
+            ("Người dùng hiện tại", nz(meta.get("username"))),
+            ("Tên máy", nz(meta.get("hostname"))),
+        ],
+    })
+    source_text = "PowerShell / WMI" if meta.get("source") == "powershell" else "Dự phòng (psutil & registry)"
+    machine_rows = [
+        ("Tên máy (Computer Name)", nz(system.get("hostname") or meta.get("hostname"))),
+        ("Người dùng (User)", nz(meta.get("username"))),
+        ("Hãng / Model hệ thống", join_nonempty([system.get("manufacturer") or "", system.get("model") or ""]) or "Máy tự lắp / OEM"),
+        ("Loại máy", nz(system.get("pc_system_type") or board.get("pc_system_type"))),
+        ("Nguồn dữ liệu", source_text),
+        ("Thời gian quét", fmt_scan_time(meta.get("scanned_at"))),
+        ("Ứng dụng", f"{APP_NAME} v{VERSION}"),
+        ("Chế độ báo cáo", MODE_LABELS[mode]),
+    ]
+    for warning in meta.get("warnings") or []:
+        machine_rows.append(("Lưu ý khi quét", str(warning)))
+    sections.append({"title": "Thông tin máy", "rows": machine_rows})
 
     return sections
 

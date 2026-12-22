@@ -8,7 +8,7 @@
 - **v1.0.0 (phiên trước):** xây dựng ứng dụng desktop Windows bằng Python + PySide6 để quét và hiển thị thông tin phần cứng chi tiết (CPU, Mainboard/BIOS, RAM, GPU, Lưu trữ, OS), giao diện tối, quét luồng nền, Copy tất cả, xuất TXT/JSON; đóng gói EXE; đưa repo lên GitHub `https://github.com/maxskill115/GetInfo.git` (nhánh `main`).
 - **v1.1.0 (phiên này, theo yêu cầu):** refactor & nâng cấp toàn diện:
   1. Hằng số phiên bản tập trung (`APP_NAME`, `VERSION = "1.1.0"`, `WINDOW_TITLE`, `MUTEX_NAME`) + **single-instance mutex** `Global\GetInfo_SingleInstance_Mutex` (đưa cửa sổ cũ lên trước rồi thoát, giải phóng khi đóng).
-  2. **Toggle Switch Standard ⇄ Pro** trên header: 7 trang dựng lại tức thì theo chế độ, ghi nhớ lựa chọn; Pro bổ sung Boost Clock, tập lệnh CPU, ảo hóa firmware, serial RAM, kênh bộ nhớ, XMP/EXPO, CAS Latency, ngày BIOS `YYYY-MM-DD`, khối **Khuyến nghị nâng cấp** theo chipset, **S.M.A.R.T** ổ cứng, tần số quét GPU.
+  2. **Toggle Switch Standard ⇄ Pro** trên header: 7 trang dựng lại tức thì theo chế độ, ghi nhớ lựa chọn. **Standard = toàn bộ thông số đầy đủ như bản v1.0.0** (không thiếu mục nào của bản cũ); **Pro = như Standard + các chỉ số chuyên sâu mới của v1.1.0**: Boost Clock, tập lệnh CPU, ảo hóa firmware, serial RAM, kênh bộ nhớ, XMP/EXPO, CAS Latency, serial ổ cứng, ngày BIOS `YYYY-MM-DD`, khối **Khuyến nghị nâng cấp** theo chipset, **S.M.A.R.T** ổ cứng, tần số quét GPU.
   3. **Xuất báo cáo đồng bộ 100% với chế độ đang xem:** ảnh PNG full-height từng tab vào `Documents\GetInfo\Reports\Images_YYYYMMDD_HHMMSS\`, Visual PDF (bìa + ảnh ghép, số trang), Text & Table PDF (bảng 2 cột navy `#1B2A4A`, hàng xen kẽ `#F2F4F8`, font tiếng Việt), TXT, JSON, Copy Markdown.
   4. **Đa luồng & UX:** `ScanWorker` + `ExportWorker` trong `QThread`, `QProgressBar` + thông báo từng bước, không “Not Responding”.
 - **Kết quả:** hoàn thiện end-to-end, chạy thật trên máy hiện tại, 55/55 test đạt, đã build lại EXE (`release\GetInfo\`, ~174 MB) và chạy thử sống.
@@ -40,7 +40,8 @@ G:\GetInfo
 | Kiểm thử logic | ✅ Xong | `test_getinfo.py` (33) + `test_v110.py` (22) = **55/55 đạt** |
 | Đóng gói EXE | ✅ Xong | `src\build_exe.bat` → `release\GetInfo\GetInfo.exe` (~174 MB), đã chạy thử |
 | README / HANDOFF v1.1.0 | ✅ Xong | Đã cập nhật |
-| Git | ✅ Xong | Commit v1.1.0 + push `origin main` |
+| Git | ✅ Xong | Tag `v1.0.0`, `v1.1.0`; GitHub Releases kèm zip bản build |
+| Lưu trữ bản build | ✅ Xong | `release\GetInfo_v1.0.0\GetInfo\`, `release\GetInfo_v1.1.0\GetInfo\`, `release\GetInfo\` (mới nhất) + file zip phát hành |
 
 ## 3. Cấu trúc thư mục
 
@@ -75,10 +76,14 @@ G:\GetInfo
 │     ├─ test_getinfo.py       # 33 unittest v1.0.0
 │     └─ test_v110.py          # 22 unittest v1.1.0
 └─ release\
-   └─ GetInfo\
-      ├─ GetInfo.exe           # PE x64, --windowed
-      └─ _internal\            # Python 3.12 runtime, PySide6 (Qt 6.9), psutil, reportlab, pillow,
-                               # ucrtbase.dll, VCRUNTIME140*.dll, getinfo\collector.ps1
+   ├─ GetInfo\                 # Bản mới nhất (v1.1.0)
+   │  ├─ GetInfo.exe           # PE x64, --windowed
+   │  └─ _internal\            # Python 3.12 runtime, PySide6 (Qt 6.9), psutil, reportlab, pillow,
+   │                           # ucrtbase.dll, VCRUNTIME140*.dll, getinfo\collector.ps1
+   ├─ GetInfo_v1.0.0\GetInfo\  # Lưu trữ bản v1.0.0 (build lại từ commit b3f4244, ~111 MB)
+   ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0 (~174 MB)
+   ├─ GetInfo_v1.0.0-win64.zip # Gói phát hành GitHub Releases v1.0.0
+   └─ GetInfo_v1.1.0-win64.zip # Gói phát hành GitHub Releases v1.1.0
 ```
 
 > ⚠️ **Không tách** `GetInfo.exe` khỏi `_internal\`. Khi mang sang máy khác phải chép nguyên thư mục `release\GetInfo\`.
@@ -202,6 +207,8 @@ main.py
 8. Test GUI offscreen: toggle đổi trang tức thì, xuất 7 PNG (`GetInfo_*.png`), `text_pro.pdf` ~83 KB, `visual_pro.pdf` ~110 KB; chiều cao PNG Pro vs Standard khác nhau (CPU 2120 vs 1228 px).
 9. Build lại EXE (~174 MB), smoke test sống > 8 s, dọn thư mục tạm, reset `QSettings` khóa `mode`.
 10. Cập nhật `README.md`, `HANDOFF.md`, thêm `.workbuddy-ai/` vào `.gitignore`, commit + push.
+11. **Sửa ngữ nghĩa 2 chế độ theo phản hồi người dùng:** Standard = đầy đủ thông số như v1.0.0 (bỏ các nhánh tóm tắt trong `pages.py`; `build_report_sections`/`format_report` trả về đủ mục cơ bản), Pro = Standard + chỉ số chuyên sâu mới. Cập nhật `test_v110.py` (test Standard đầy đủ nội dung v1.0.0 & không chứa chỉ số Pro), 55/55 OK.
+12. **Phát hành & lưu trữ:** build lại v1.1.0; build lại v1.0.0 từ commit `b3f4244` (git worktree) bằng PyInstaller; tạo tag `v1.0.0`/`v1.1.0`; tạo GitHub Releases kèm zip bản build; lưu bản versioned trong `release\GetInfo_v1.0.0\`, `release\GetInfo_v1.1.0\`.
 
 ## 7. Kết quả kiểm thử (bằng chứng)
 
@@ -212,6 +219,7 @@ Máy kiểm thử thật: `DESKTOP-HC6R7OO` — AMD Ryzen 3 3100 (4C/8T, AM4), A
 | Quét thật (`collect_hardware_info`) | `source: powershell`, `warnings: []`; đủ trường Pro (boost, tập lệnh, kênh, XMP, SMART, upgrade) |
 | Unit test (`unittest discover -s tests`) | **55/55 OK** (33 + 22), ~0.76 s |
 | GUI offscreen (v1.1.0) | Toggle đổi mode tức thì; xuất 7 PNG + Text PDF + Visual PDF thành công; Pro/Standard PNG khác chiều cao đúng như thiết kế |
+| Offscreen 2 chế độ (sau khi sửa ngữ nghĩa Standard = v1.0.0) | Chiều cao PNG (px) — Standard: overview 1790, cpu 1642, mainboard 1884, ram 1452, gpu 1418, storage 3392, os 1586; Pro: 1790 / 2162 / 4010 / 2534 / 1510 / 5832 / 1586. Text PDF: 94.7 KB (std) vs 101.5 KB (pro). Markdown: 5258 vs 8942 ký tự; Standard không chứa Boost/Tập lệnh/S.M.A.R.T/Khuyến nghị/CAS/Serial/Tần số quét, Pro có đủ |
 | `src\build_exe.bat` (qua staging + robocopy) | `release\GetInfo\` ~174 MB, có `_internal\getinfo\collector.ps1` |
 | `release\GetInfo\GetInfo.exe` | Khởi động sống sau 8 s, không lỗi import reportlab/PIL |
 

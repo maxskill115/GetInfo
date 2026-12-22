@@ -10,24 +10,24 @@
 ## Có gì mới trong v1.1.0
 
 - **Chống chạy trùng (single-instance mutex):** dùng `CreateMutexW` với tên `Global\GetInfo_SingleInstance_Mutex`. Nếu mở lần thứ hai, cửa sổ đang chạy được đưa lên trước (`FindWindowW` / `SetForegroundWindow`) và tiến trình mới thoát ngay; mutex được giải phóng an toàn khi đóng ứng dụng.
-- **Toggle Switch Standard / Pro** trên thanh Header (cạnh nút Quét lại): toàn bộ 7 trang đổi nội dung tức thì, không cần quét lại; lựa chọn được ghi nhớ giữa các lần mở.
-- **Chỉ số Pro mới:** Boost Clock & tập lệnh CPU (AVX2, FMA3…), ảo hóa firmware, serial từng thanh RAM, kênh bộ nhớ (Dual/Single-Channel), trạng thái XMP/EXPO, ngày phát hành BIOS chuẩn `YYYY-MM-DD`, khối **Khuyến nghị nâng cấp** theo chipset (A320M, B450, B550, H610…), **S.M.A.R.T** ổ cứng (Power-On Hours, TBW ước tính, % Health, nhiệt độ), tần số quét màn hình.
+- **Toggle Switch Standard / Pro** trên thanh Header (cạnh nút Quét lại): toàn bộ 7 trang đổi nội dung tức thì, không cần quét lại; lựa chọn được ghi nhớ giữa các lần mở. **Standard** hiển thị đầy đủ thông số như bản v1.0.0 (CPU, Mainboard/BIOS, từng khe RAM, từng GPU, từng ổ cứng & phân vùng, OS); **Pro** giữ nguyên toàn bộ nội dung đó và bổ sung các chỉ số chuyên sâu mới của v1.1.0.
+- **Chỉ số chuyên sâu mới ở chế độ Pro:** Boost Clock & tập lệnh CPU (AVX2, FMA3…), ảo hóa firmware, serial từng thanh RAM, kênh bộ nhớ (Dual/Single-Channel), trạng thái XMP/EXPO, CAS Latency, serial ổ cứng, khối **Khuyến nghị nâng cấp** theo chipset (A320M, B450, B550, H610…), **S.M.A.R.T** ổ cứng (Power-On Hours, TBW ước tính, % Health, nhiệt độ), tần số quét màn hình.
 - **Xuất báo cáo đồng bộ chế độ:** PNG full-height từng tab, Visual PDF (bìa + ảnh ghép), Text & Table PDF (bảng 2 cột, font tiếng Việt), TXT, JSON, Copy Markdown — tất cả đọc trực tiếp trạng thái Toggle hiện tại, không thừa không thiếu.
 - **Đa luồng & tiến trình:** quét WMI, PowerShell, dựng ảnh, tạo PDF đều chạy trong worker riêng; thanh tiến trình kèm thông báo từng bước (“Đang đọc thông số S.M.A.R.T ổ cứng…”, “Đang khởi tạo PDF văn bản…”).
 
 ## Tính năng
 
-Mỗi trang có 2 mức chi tiết. **Standard** gọn nhẹ để xem nhanh / gửi khách; **Pro** đầy đủ chỉ số kỹ thuật để nâng cấp, định giá, kiểm tra máy.
+Mỗi trang có 2 mức chi tiết. **Standard** = đầy đủ thông số như bản v1.0.0 (gọn nhẹ, không thiếu mục nào của bản cũ); **Pro** = toàn bộ nội dung Standard **cộng thêm** các chỉ số chuyên sâu mới của v1.1.0 để nâng cấp, định giá, kiểm tra máy.
 
-| Trang | Chế độ Cơ bản (Standard) | Chế độ Chuyên sâu (Pro) |
+| Trang | Chế độ Cơ bản (Standard) — như v1.0.0 | Chế độ Chuyên sâu (Pro) — thêm chỉ số v1.1.0 |
 | --- | --- | --- |
-| **Tổng quan** | 4 thẻ tóm tắt (CPU, RAM, GPU, Lưu trữ) + bảng cấu hình tóm tắt + thanh mức dùng RAM / ổ hệ thống | Như Standard, kèm cảnh báo dữ liệu không đọc được |
-| **CPU** | Tên model thương mại, số nhân / luồng, xung nhịp hiện tại | Thêm: hãng, kiến trúc, socket, L2/L3 cache, xung nhịp cơ bản (Base), **Boost Clock** (ước tính theo model), **tập lệnh hỗ trợ** (SSE4.2, AVX2, FMA3, AVX-512…), **ảo hóa trong firmware** (VT-x/AMD-V), SLAT, Processor ID. Hỗ trợ nhiều CPU (`2 × ...`). |
-| **Mainboard & BIOS** | Hãng sản xuất, model sản phẩm | Thêm: phiên bản bo mạch, hãng BIOS, phiên bản BIOS, **ngày phát hành BIOS** (`YYYY-MM-DD`) + tuổi BIOS, SMBIOS, domain/workgroup và khối **Khuyến nghị nâng cấp**: nhận diện chipset (A320M, B450, B550, H610, B760, Z790…), socket/nền tảng, CPU gợi ý nâng cấp kèm ghi chú, CPU nên tránh, cảnh báo VRM/tản nhiệt, công suất nguồn (PSU) khuyến nghị. |
-| **RAM** | Tổng dung lượng (GB), số khe đang dùng / tổng số khe (vd `2/2`), tốc độ Bus đang chạy thực tế | Thêm: tốc độ danh định, loại DDR3/DDR4/DDR5/LPDDR…, ECC, dung lượng tối đa; **cấu hình kênh bộ nhớ** (Dual/Single-Channel + chi tiết khe), **trạng thái XMP/EXPO** (bus thiết kế vs bus đang chạy), **CAS Latency**, **thẻ chi tiết từng thanh theo slot**: hãng, part number, **serial**, dung lượng, tốc độ, form factor, điện áp, độ rộng bus; thẻ “Khe trống”. |
-| **Card đồ họa** | Tên card đồ họa, dung lượng VRAM | Thêm: hãng, loại (rời/onboard/ảo), VRAM chính xác (nvidia-smi / registry), driver WMI + driver hãng, ngày driver, trạng thái, **độ phân giải hiện tại**, **tần số quét (Hz)**, bộ xử lý đồ họa, PNP Device ID. |
-| **Lưu trữ** | Danh sách phân vùng (C, D, E…): tổng dung lượng, còn trống, **thanh tiến trình % đã dùng** | Thêm: từng ổ vật lý (model, **serial**, chuẩn giao tiếp NVMe PCIe x4 / SATA III / SAS / USB, SSD/HDD + RPM, firmware, sức khỏe, số phân vùng) và khối **S.M.A.R.T**: Power-On Hours, TBW ước tính, % Health Status, nhiệt độ (°C), mức mòn (Wear), chu kỳ khởi động/dừng, lỗi đọc/ghi chưa sửa. Thống kê tổng dung lượng / đã dùng / còn trống. |
-| **Hệ điều hành** | Phiên bản Windows, Build number, Kiến trúc (64-bit) | Thêm: tên đầy đủ (Pro/Home/…), phiên bản (22H2/23H2/24H2…), edition, ngày cài đặt, lần khởi động gần nhất, thời gian hoạt động, thư mục Windows, người dùng hiện tại. |
+| **Tổng quan** | Hero + 4 thẻ tóm tắt (CPU, RAM, GPU, Lưu trữ) nhấn để mở trang chi tiết; bảng cấu hình tóm tắt; thanh mức sử dụng RAM và ổ hệ thống; cảnh báo nếu có trường dữ liệu không đọc được | Giống Standard |
+| **CPU** | Tên đầy đủ, hãng, kiến trúc, mô tả/mã hiệu, nhân / luồng, socket, xung nhịp cơ bản – tối đa (WMI) – hiện tại, L2/L3 cache, số CPU vật lý, ảo hóa (VT-x/AMD-V), SLAT, Processor ID, phiên bản | Thêm: **Xung nhịp Boost** (ước tính theo mã CPU), **tập lệnh hỗ trợ** (SSE4.2, AVX2, FMA3, AVX-512…), **ảo hóa phần cứng trong Firmware** |
+| **Mainboard & BIOS** | Hãng, model chính xác, phiên bản bo mạch, loại máy, hãng/model hệ thống, hostname, domain/workgroup, hãng BIOS, phiên bản BIOS, **ngày phát hành BIOS** kèm tuổi BIOS, SMBIOS, tên BIOS, phiên bản đầy đủ | Thêm khối **Khuyến nghị nâng cấp (Upgrade Recommendation)**: nhận diện chipset (A320M, B450, B550, H610, B760, Z790…), socket/nền tảng, CPU gợi ý nâng cấp kèm ghi chú, CPU nên tránh, cảnh báo VRM/tản nhiệt, công suất nguồn (PSU) khuyến nghị |
+| **RAM** | Tổng dung lượng, số khe đang cắm / tổng số khe, tốc độ đang chạy & danh định, loại DDR3/DDR4/DDR5/LPDDR…, ECC, dung lượng tối đa; thanh mức sử dụng RAM; **thẻ chi tiết từng khe**: hãng, part number, dung lượng, tốc độ, loại, form factor, điện áp, độ rộng bus; thẻ “Khe trống” | Thêm: khối **Cấu hình kênh bộ nhớ & hồ sơ XMP / EXPO** (Dual/Single-Channel + chi tiết khe, bus thiết kế vs bus đang chạy, **CAS Latency**, trạng thái XMP/EXPO), **Serial Number** từng thanh RAM |
+| **Card đồ họa** | Mọi GPU (rời, onboard/iGPU, card ảo, card cơ bản): tên, hãng, loại, **VRAM**, driver WMI + driver hãng (nvidia-smi), ngày driver, trạng thái, độ phân giải hiện tại, bộ xử lý đồ họa, PNP Device ID | Thêm: **tần số quét (Hz)** |
+| **Lưu trữ** | Từng ổ vật lý: model, dung lượng, loại **SSD/HDD** (kèm RPM), chuẩn giao tiếp **NVMe (PCIe)/SATA/SAS/USB…**, firmware, sức khỏe, số phân vùng; từng phân vùng có ký tự ổ: nhãn, hệ thống tệp, dung lượng, **còn trống**, % đã dùng, thanh trực quan. Thống kê tổng dung lượng / đã dùng / còn trống | Thêm: **Serial Number** ổ cứng và khối **S.M.A.R.T / Độ tin cậy**: Power-On Hours, TBW ước tính, % Health Status, nhiệt độ (°C), mức mòn (Wear), chu kỳ khởi động/dừng, lỗi đọc/ghi chưa sửa |
+| **Hệ điều hành** | Tên đầy đủ (Windows 10/11, Pro/Home/…), phiên bản (22H2/23H2/24H2…), build đầy đủ (`BuildNumber.UBR`), kiến trúc 64-bit, edition, ngày cài đặt, lần khởi động gần nhất, thời gian hoạt động, thư mục Windows, người dùng hiện tại | Giống Standard |
 
 Thao tác & tiện ích:
 
@@ -108,7 +108,7 @@ python -X utf8 -m getinfo.collector
 - Ảnh PNG được render từ **content widget bên trong QScrollArea** ở chiều cao đầy đủ (`sizeHint`/layout) với scale 2.0 — không dùng `widget.grab()` trên viewport nên không bao giờ mất dòng ở các tab dài như Lưu trữ.
 - PDF trực quan chia ảnh dài thành nhiều trang A4 (giữ tỷ lệ gốc, không cắt ngang nội dung), mỗi trang có tiêu đề tab + tên máy + thời điểm xuất, footer `Trang x / y`.
 - Text PDF dùng font Arial (fallback Roboto / DejaVu trong `C:\Windows\Fonts`) nên tiếng Việt không bao giờ bị ô vuông.
-- **Mọi định dạng xuất đều lấy dữ liệu từ cùng một hàm `build_report_sections(data, mode)`** theo trạng thái Toggle hiện tại: Standard chỉ có các trường tóm tắt, Pro có toàn bộ trường chuyên sâu — không thừa, không thiếu.
+- **Mọi định dạng xuất đều lấy dữ liệu từ cùng một hàm `build_report_sections(data, mode)`** theo trạng thái Toggle hiện tại: Standard có đầy đủ các mục như bản v1.0.0, Pro có thêm toàn bộ chỉ số chuyên sâu v1.1.0 — không thừa, không thiếu.
 
 ## Phím tắt
 
@@ -183,11 +183,14 @@ G:\GetInfo
 │  └─ tests\
 │     ├─ test_getinfo.py       # 33 bài kiểm thử logic v1.0.0 (không cần giao diện)
 │     └─ test_v110.py          # 22 bài kiểm thử v1.1.0 (mutex, chế độ, báo cáo, PDF)
-└─ release\                    # ===== BẢN BUILD =====
-   └─ GetInfo\
-      ├─ GetInfo.exe           # Chạy trực tiếp, không cần cài Python
-      └─ _internal\            # Runtime Python, PySide6, psutil, reportlab, pillow, getinfo\collector.ps1…
+└─ release\                    # ===== BẢN BUILD (không đưa lên git) =====
+   ├─ GetInfo\                 # Bản mới nhất (hiện là v1.1.0) — chạy ngay GetInfo.exe
+   ├─ GetInfo_v1.0.0\GetInfo\  # Lưu trữ bản v1.0.0 (build lại từ commit v1.0.0)
+   ├─ GetInfo_v1.1.0\GetInfo\  # Lưu trữ bản v1.1.0
+   └─ GetInfo_v1.0.0-win64.zip, GetInfo_v1.1.0-win64.zip  # Gói phát hành trên GitHub Releases
 ```
+
+> Các bản phát hành được lưu trữ vĩnh viễn trên **GitHub Releases** (`v1.0.0`, `v1.1.0`) kèm file zip bản build; trong repo cũng có tag tương ứng (`git tag -l`).
 
 > Không tách rời `GetInfo.exe` khỏi thư mục `_internal\` — chép nguyên thư mục `release\GetInfo\` khi mang sang máy khác.
 
@@ -203,7 +206,7 @@ python -X utf8 -m unittest discover -s tests -v
 Tổng cộng **55 bài kiểm thử**:
 
 - `tests\test_getinfo.py` (33 bài): định dạng số liệu, chuẩn hoá CPU (AMD/Intel, nhiều socket), RAM (DDR3/4/5, khe trống, thiếu dữ liệu), GPU (card rời/onboard/ảo/cơ bản, VRAM từ registry / `nvidia-smi` / WMI bị cắt 4 GB), lưu trữ (SSD/HDD/NVMe, thứ tự ưu tiên ổ C:, phân vùng mồ côi), hệ điều hành, mainboard/BIOS, chế độ dự phòng khi PowerShell lỗi, báo cáo TXT/JSON.
-- `tests\test_v110.py` (22 bài): hằng số phiên bản + tên mutex, suy luận tập lệnh & Boost Clock, dữ liệu Pro (kênh RAM, XMP, SMART, Khuyến nghị nâng cấp), luật chipset (A320/B450/B550/H610/B760/Z790…), **đồng bộ chế độ**: Standard chỉ có đúng các trường tóm tắt, Pro có đủ trường chuyên sâu, Markdown/TXT/Text PDF/Visual PDF đổi theo mode, dựng PDF nhiều trang từ ảnh dài.
+- `tests\test_v110.py` (22 bài): hằng số phiên bản + tên mutex, suy luận tập lệnh & Boost Clock, dữ liệu Pro (kênh RAM, XMP, SMART, Khuyến nghị nâng cấp), luật chipset (A320/B450/B550/H610/B760/Z790…), **đồng bộ chế độ**: Standard có đầy đủ nội dung như v1.0.0 và không chứa chỉ số chuyên sâu mới, Pro có đủ cả hai, Markdown/TXT/Text PDF/Visual PDF đổi theo mode, dựng PDF nhiều trang từ ảnh dài.
 
 ## Đóng gói thành file EXE (tuỳ chọn)
 
@@ -237,6 +240,17 @@ Kết quả: `G:\GetInfo\release\GetInfo\GetInfo.exe` (dạng thư mục, ~174 M
 - **`nvidia-smi`** (đi kèm driver NVIDIA) là tuỳ chọn — chỉ dùng để lấy VRAM và driver hãng chính xác hơn cho card NVIDIA.
 - EXE **chưa ký số (unsigned)**: lần đầu chạy trên máy khác, Windows SmartScreen có thể hiện “Windows protected your PC” → bấm **More info → Run anyway**. Một số trình diệt virus có thể cảnh báo nhầm với file PyInstaller.
 - Không cần quyền Administrator cho hầu hết thông tin; nếu WMI bị hạn chế quyền, chạy EXE bằng *Run as administrator*.
+
+### Lưu trữ phiên bản (GitHub Releases)
+
+Mỗi phiên bản được gắn tag và phát hành trên GitHub Releases để tải lại bất cứ lúc nào:
+
+| Phiên bản | Tag / Release | Gói tải về | Ghi chú |
+| --- | --- | --- | --- |
+| **v1.0.0** | `v1.0.0` | `GetInfo_v1.0.0-win64.zip` | Bản gốc: 7 trang đầy đủ, Copy/TXT/JSON. |
+| **v1.1.0** | `v1.1.0` | `GetInfo_v1.1.0-win64.zip` | Thêm single-instance mutex, Toggle Standard/Pro, chỉ số Pro chuyên sâu, xuất PNG full-height / Visual PDF / Text PDF / Markdown, đa luồng + tiến trình. |
+
+Tải tại: `https://github.com/maxskill115/GetInfo/releases`. Bản build cũng được giữ cục bộ trong `release\GetInfo_v<phiên bản>\GetInfo\`.
 
 ## Giới hạn đã biết & giải thích
 

@@ -221,32 +221,66 @@ class TestReportingModes(unittest.TestCase):
                 return section
         self.fail(f"Không tìm thấy section {title} ở mode {mode}")
 
-    def test_standard_mode_is_strict_summary(self) -> None:
+    def test_standard_mode_is_full_v10_content(self) -> None:
+        """Standard = toàn bộ thông số như v1.0.0, không chứa chỉ số chuyên sâu mới của Pro."""
         sections = build_report_sections(self.data, MODE_STANDARD)
         titles = [s["title"] for s in sections]
-        self.assertIn("CPU", titles)
-        self.assertIn("Mainboard", titles)
-        self.assertIn("RAM", titles)
-        self.assertIn("Hệ điều hành", titles)
+        for expected in ("CPU", "Mainboard & BIOS", "RAM", "Hệ điều hành", "Thông tin máy"):
+            self.assertIn(expected, titles)
+        self.assertIn("RAM — Khe DIMM_A1", titles)
+        self.assertIn("RAM — Khe DIMM_B1", titles)
+        self.assertTrue(any(t.startswith("Ổ cứng #1") for t in titles))
         self.assertNotIn("Khuyến nghị nâng cấp (Upgrade Recommendation)", titles)
-        self.assertFalse(any(t.startswith("RAM — Khe") for t in titles))
-        self.assertFalse(any(t.startswith("Ổ cứng #") for t in titles))
 
         cpu = self._section(MODE_STANDARD, "CPU")
-        self.assertEqual([r[0] for r in cpu["rows"]], ["Tên model", "Nhân / Luồng", "Xung nhịp hiện tại"])
+        cpu_labels = [r[0] for r in cpu["rows"]]
+        for expected in (
+            "Tên đầy đủ", "Hãng sản xuất", "Kiến trúc", "Nhân / Luồng", "Socket",
+            "Xung nhịp cơ bản", "Xung nhịp tối đa (WMI)", "Xung nhịp hiện tại",
+            "Bộ nhớ đệm L2", "Bộ nhớ đệm L3", "Ảo hóa (VT-x / AMD-V)", "SLAT", "Processor ID",
+        ):
+            self.assertIn(expected, cpu_labels)
+        for forbidden in ("Xung nhịp Boost", "Tập lệnh hỗ trợ", "Ảo hóa phần cứng (Firmware)"):
+            self.assertNotIn(forbidden, cpu_labels)
+
+        board = self._section(MODE_STANDARD, "Mainboard & BIOS")
+        board_labels = [r[0] for r in board["rows"]]
+        for expected in ("Hãng sản xuất", "Model sản phẩm", "Hãng BIOS", "Phiên bản BIOS", "Ngày phát hành BIOS (YYYY-MM-DD)"):
+            self.assertIn(expected, board_labels)
+
         ram = self._section(MODE_STANDARD, "RAM")
-        self.assertEqual([r[0] for r in ram["rows"]], ["Tổng dung lượng", "Khe cắm", "Tốc độ Bus đang chạy"])
-        board = self._section(MODE_STANDARD, "Mainboard")
-        self.assertEqual([r[0] for r in board["rows"]], ["Hãng sản xuất", "Model sản phẩm"])
-        os_sec = self._section(MODE_STANDARD, "Hệ điều hành")
-        self.assertEqual([r[0] for r in os_sec["rows"]], ["Phiên bản Windows", "Build number", "Kiến trúc"])
+        ram_labels = [r[0] for r in ram["rows"]]
+        for expected in (
+            "Tổng dung lượng", "Khe cắm", "Loại RAM", "Bus đang chạy (ConfiguredClockSpeed)",
+            "Bus thiết kế / danh định (Speed)", "ECC", "Dung lượng tối đa hỗ trợ",
+        ):
+            self.assertIn(expected, ram_labels)
+        for forbidden in ("Cấu hình kênh bộ nhớ", "CAS Latency", "Trạng thái XMP / EXPO"):
+            self.assertNotIn(forbidden, ram_labels)
+
+        module = self._section(MODE_STANDARD, "RAM — Khe DIMM_A1")
+        module_labels = [r[0] for r in module["rows"]]
+        for expected in ("Hãng sản xuất", "Part Number", "Dung lượng", "Tốc độ đang chạy", "Tốc độ danh định"):
+            self.assertIn(expected, module_labels)
+        self.assertNotIn("Serial Number", module_labels)
+
         gpu = self._section(MODE_STANDARD, "Card đồ họa (GPU) — Card 1")
-        self.assertEqual([r[0] for r in gpu["rows"]], ["Tên card đồ họa", "Dung lượng VRAM"])
-        # Storage standard: chỉ có các section ổ đĩa với 3 dòng dung lượng
-        vol_sections = [s for s in sections if s["title"].startswith("Ổ đĩa ")]
-        self.assertEqual(len(vol_sections), 3)
-        for sec in vol_sections:
-            self.assertEqual([r[0] for r in sec["rows"]], ["Tổng dung lượng", "Còn trống (Free space)", "Đã dùng"])
+        gpu_labels = [r[0] for r in gpu["rows"]]
+        for expected in ("Model GPU", "Dung lượng VRAM", "Driver Version (WMI)", "Ngày phát hành driver", "Độ phân giải hiện tại"):
+            self.assertIn(expected, gpu_labels)
+        self.assertNotIn("Tần số quét", gpu_labels)
+
+        disk = next(s for s in sections if s["title"].startswith("Ổ cứng #1"))
+        disk_labels = [r[0] for r in disk["rows"]]
+        for expected in ("Model", "Dung lượng", "Chuẩn giao tiếp", "Firmware", "Sức khỏe (Health Status)"):
+            self.assertIn(expected, disk_labels)
+        self.assertNotIn("Serial Number", disk_labels)
+        self.assertFalse(any(label.startswith("S.M.A.R.T") for label in disk_labels))
+
+        os_sec = self._section(MODE_STANDARD, "Hệ điều hành")
+        self.assertGreater(len(os_sec["rows"]), 10)
+        machine = self._section(MODE_STANDARD, "Thông tin máy")
+        self.assertIn(("Chế độ báo cáo", "Cơ bản (Standard)"), machine["rows"])
 
     def test_pro_mode_contains_technical_details(self) -> None:
         sections = build_report_sections(self.data, MODE_PRO)
@@ -283,20 +317,45 @@ class TestReportingModes(unittest.TestCase):
         self.assertIn("Cơ bản (Standard)", std)
         self.assertIn("Chuyên sâu (Pro)", pro)
         self.assertIn("## CPU", std)
+        # Standard vẫn đầy đủ nội dung như v1.0.0
+        self.assertIn("Socket", std)
+        self.assertIn("## RAM — Khe DIMM_A1", std)
+        self.assertIn("## Mainboard & BIOS", std)
+        self.assertIn("Sức khỏe (Health Status)", std)
+        # Nhưng không có chỉ số chuyên sâu mới của Pro
         self.assertNotIn("Tập lệnh hỗ trợ", std)
         self.assertNotIn("Khuyến nghị nâng cấp", std)
         self.assertNotIn("S.M.A.R.T", std)
+        self.assertNotIn("CAS Latency", std)
+        self.assertNotIn("Serial Number", std)
+        self.assertNotIn("Tần số quét", std)
+        # Pro có đủ phần cơ bản + chuyên sâu
+        self.assertIn("Socket", pro)
         self.assertIn("Tập lệnh hỗ trợ", pro)
         self.assertIn("Khuyến nghị nâng cấp", pro)
         self.assertIn("## RAM — Khe DIMM_A1", pro)
+        self.assertIn("Serial Number", pro)
         self.assertIn("S.M.A.R.T", pro)
+        self.assertIn("Tần số quét", pro)
 
     def test_text_report_mode_sync(self) -> None:
         std = format_report(self.data, "standard")
         pro = format_report(self.data, "pro")
         self.assertIn("CHẾ ĐỘ CƠ BẢN", std)
+        # Standard vẫn đủ nội dung cơ bản như v1.0.0
+        self.assertIn("• Xung nhịp tối đa (WMI)", std)
+        self.assertIn("• Khe DIMM_A1", std)
+        self.assertIn("• Hãng BIOS", std)
         self.assertNotIn("Tập lệnh hỗ trợ", std)
+        self.assertNotIn("Khuyến nghị nâng cấp", std)
+        self.assertNotIn("XMP / EXPO", std)
+        self.assertNotIn("Cấu hình kênh bộ nhớ", std)
+        self.assertNotIn("CAS Latency", std)
         self.assertIn("Tập lệnh hỗ trợ", pro)
+        self.assertIn("Khuyến nghị nâng cấp", pro)
+        self.assertIn("Cấu hình kênh bộ nhớ", pro)
+        self.assertIn("XMP / EXPO", pro)
+        self.assertIn("CAS Latency", pro)
         # Mặc định vẫn là Pro để tương thích v1.0.0
         self.assertEqual(format_report(self.data), pro)
 
